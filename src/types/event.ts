@@ -39,10 +39,13 @@ export type Event = {
     id: string;
     name: string;
     icon: string | null;
+    color?: string | null;
+    slug?: string | null;
   } | null;
   place?: {
     id: string;
     name: string;
+    cover_image?: string | null;
   } | null;
   collaborator?: {
     id: string;

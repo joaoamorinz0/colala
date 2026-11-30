@@ -4,7 +4,6 @@ import { notFound } from "next/navigation";
 import {
   ArrowLeft,
   CalendarClock,
-  CalendarDays,
   ChevronRight,
   Globe,
   Instagram,
@@ -25,6 +24,7 @@ import {
 } from "@/lib/event-format";
 import { fetchEventById } from "@/services/events.service";
 import { EventCuratorSection } from "@/components/events/event-curator-section";
+import { EventCover } from "@/components/events/event-cover";
 
 type EventPageProps = {
   params: Promise<{ id: string }>;
@@ -97,44 +97,22 @@ export default async function ExperienceDetailPage({ params }: EventPageProps) {
 
   return (
     <div className={cn(APP_SHELL, "bg-background relative min-h-dvh")}>
-      <div className="relative h-[40vh] max-h-[360px] min-h-[240px] w-full overflow-hidden">
-        {event.cover_image ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={event.cover_image}
-            alt={event.name}
-            className="size-full object-cover"
-          />
-        ) : (
-          <div className="bg-primary/10 flex size-full items-center justify-center">
-            <CalendarDays className="text-primary/40 size-16" />
-          </div>
-        )}
-
-        <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/70" />
-
-        <div className="pt-safe absolute inset-x-0 top-0 flex items-center justify-between p-4">
+      <EventCover
+        event={event}
+        titleAs="h1"
+        className="h-[52vh] max-h-[500px] min-h-[330px] w-full"
+        titleClassName="max-w-[76%]"
+      >
+        <div className="pt-safe absolute inset-x-0 top-0 z-[2] flex items-center justify-between p-4">
           <Link
             href="/experiencias"
             aria-label="Voltar para experiências"
-            className="flex size-11 items-center justify-center rounded-full bg-white/20 text-white shadow-lg ring-1 ring-white/30 backdrop-blur-xl transition-all hover:bg-white/30 active:scale-90"
+            className="flex size-11 items-center justify-center rounded-full bg-white/80 text-[#222222] shadow-lg ring-1 ring-black/10 backdrop-blur-xl transition-all hover:bg-white active:scale-90"
           >
             <ArrowLeft className="size-5" />
           </Link>
         </div>
-
-        <div className="absolute inset-x-0 bottom-0 p-5 pb-6">
-          {event.category && (
-            <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white/90 ring-1 ring-white/20 backdrop-blur-sm">
-              {event.category.icon && <span>{event.category.icon}</span>}
-              {event.category.name}
-            </div>
-          )}
-          <h1 className="text-2xl leading-tight font-extrabold tracking-tight text-white drop-shadow-sm">
-            {event.name}
-          </h1>
-        </div>
-      </div>
+      </EventCover>
 
       <div className="space-y-6 px-5 pt-5 pb-16">
         <div className="flex items-center justify-between gap-4">
@@ -168,6 +146,20 @@ export default async function ExperienceDetailPage({ params }: EventPageProps) {
             {priceLabel}
           </span>
         </div>
+
+        {event.cover_image && (
+          <section
+            aria-label="Imagem do evento"
+            className="overflow-hidden rounded-2xl"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={event.cover_image}
+              alt={`Imagem do evento ${event.name}`}
+              className="aspect-[16/10] w-full object-cover"
+            />
+          </section>
+        )}
 
         <section className="space-y-3">
           <h2 className="text-foreground text-base font-bold">Local</h2>

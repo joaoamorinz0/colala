@@ -34,8 +34,8 @@ const EVENT_COLUMNS = `
   status,
   created_at,
   updated_at,
-  category:categories(id, name, icon),
-  place:places!left(id, name),
+  category:categories(id, name, icon, slug, color),
+  place:places!left(id, name, cover_image),
   collaborator:collaborators!left(
     id,
     nome,
