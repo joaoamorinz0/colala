@@ -147,20 +147,6 @@ export default async function ExperienceDetailPage({ params }: EventPageProps) {
           </span>
         </div>
 
-        {event.cover_image && (
-          <section
-            aria-label="Imagem do evento"
-            className="overflow-hidden rounded-2xl"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={event.cover_image}
-              alt={`Imagem do evento ${event.name}`}
-              className="aspect-[16/10] w-full object-cover"
-            />
-          </section>
-        )}
-
         <section className="space-y-3">
           <h2 className="text-foreground text-base font-bold">Local</h2>
           {event.place ? (
