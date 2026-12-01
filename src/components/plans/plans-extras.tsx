@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, CalendarClock, MapPin, Share2 } from "lucide-react";
 import { EventCover } from "@/components/events/event-cover";
+import { SITE_URL } from "@/lib/site-url";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/components/ui/toast";
 import { useSupabase } from "@/providers";
@@ -161,9 +162,7 @@ function SuggestionRow({
           </button>
           <button
             className="inline-flex h-12 items-center gap-1.5 rounded-full border border-[#DDD8CE] px-4 text-sm font-semibold text-[#222222]"
-            onClick={() =>
-              share(`${window.location.origin}/experiencias/${s.id}`, s.name)
-            }
+            onClick={() => share(`${SITE_URL}/experiencias/${s.id}`, s.name)}
           >
             <Share2 className="size-4" aria-hidden />
             Chamar a galera
@@ -201,10 +200,7 @@ export function PlansEmptyState() {
         <button
           type="button"
           onClick={() =>
-            share(
-              `${window.location.origin}/experiencias`,
-              "Colalá · próximos rolês",
-            )
+            share(`${SITE_URL}/experiencias`, "Colalá · próximos rolês")
           }
           className="mt-5 inline-flex h-12 items-center gap-2 rounded-full bg-[#D97757] px-6 text-sm font-bold text-white"
         >
