@@ -1,26 +1,30 @@
+import Link from "next/link";
+import { User } from "lucide-react";
 import { AuthLayout } from "@/components/layout";
+import { PlansClient } from "@/components/plans/plans-client";
 import { SECTION_STACK } from "@/constants/design";
-import { PlannedPlaces } from "@/features/places";
 
 export default function PlanosPage() {
   return (
     <AuthLayout>
       <div className={SECTION_STACK}>
-        <header>
-          <h1 className="text-foreground text-[2rem] font-extrabold tracking-tight">
-            Seus Planos
+        <header className="relative text-[#292522]">
+          <Link
+            href="/profile"
+            aria-label="Perfil"
+            className="absolute top-1 right-0 flex size-11 items-center justify-center rounded-full border border-[#DDD8CE] bg-[#F9F7F2]"
+          >
+            <User className="size-5" />
+          </Link>
+          <h1 className="text-[2rem] font-extrabold tracking-tight">
+            Seus planos
           </h1>
-          <p className="text-muted-foreground mt-1 text-base font-medium">
-            Suas experiências salvas para visitar depois.
+          <p className="mt-1 text-base font-medium text-[#7A716A]">
+            Onde você quer ir e com quem
           </p>
         </header>
 
-        <section className="space-y-stack-md">
-          <h2 className="text-muted-foreground text-xs font-semibold tracking-[0.14em] uppercase">
-            Sua lista de planos
-          </h2>
-          <PlannedPlaces />
-        </section>
+        <PlansClient />
       </div>
     </AuthLayout>
   );

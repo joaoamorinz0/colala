@@ -58,11 +58,11 @@ O Colalá está **no ar e em fase inicial de validação**.
 
 | Indicador            | Hoje                                |
 | -------------------- | ----------------------------------- |
-| Usuários cadastrados | 23                                  |
-| Locais publicados    | 37 (Brasília e Valparaíso de Goiás) |
+| Usuários cadastrados | 26                                  |
+| Locais publicados    | 65 (Brasília e Valparaíso de Goiás) |
 | Categorias           | 11 principais, 23 subcategorias     |
-| Eventos publicados   | 7                                   |
-| Curadores parceiros  | 2                                   |
+| Eventos publicados   | 46                                  |
+| Curadores parceiros  | 3                                   |
 
 _Dados de novembro de 2026._
 
@@ -116,6 +116,17 @@ npm run dev
 ```
 
 Abra [http://localhost:3000](http://localhost:3000).
+
+### Prévia de convites (Open Graph) em ambiente local
+
+Rastreadores (WhatsApp etc.) não acessam `localhost`. Para testar a prévia de `/convite/[token]`:
+
+1. `npm run dev`
+2. Em outro terminal: `cloudflared tunnel --url http://localhost:3000` (ou `ngrok http 3000`) e copie a URL HTTPS gerada.
+3. No `.env`: `NEXT_PUBLIC_SITE_URL=<url https do túnel>` e reinicie o `dev`.
+4. Cole `<url>/convite/<token>` no WhatsApp ou em um depurador de Open Graph.
+
+Sem `NEXT_PUBLIC_SITE_URL`, usa `VERCEL_URL` em previews da Vercel e `https://usecolala.com.br` em produção.
 
 ### Banco de dados
 
@@ -180,6 +191,32 @@ Sugestões de lugares, eventos e melhorias são bem-vindas.
 - **Encontrou um bug ou tem uma ideia?** Abra uma [issue](https://github.com/joaoamorinz0/colala/issues).
 - **Quer contribuir com código?** Abra um PR. O pre-commit roda `lint-staged` automaticamente; rode `npm run lint` e `npm run format:check` antes de enviar.
 - **Organiza eventos ou curadoria?** Fale com a gente pelo [Instagram](https://instagram.com/usecolala).
+
+# Histórico de versões — Colalá
+
+## [0.8.0] - 2026-11-26
+
+### Added
+
+- Sistema de descoberta de eventos e lugares.
+- Busca e destaques.
+- Estrutura de curadoria.
+- Melhorias na experiência de navegação.
+
+### In Progress
+
+- Fluxo de Planos e convites.
+- Badges de perfil.
+- Capas editoriais de eventos.
+- Refinamento do Discover.
+
+## [0.9.0] - Em desenvolvimento
+
+### Added
+
+- Finalização do sistema de Planos.
+- Sistema de convites.
+- Badges e melhorias no Perfil.
 
 ## Autor
 

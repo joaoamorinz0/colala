@@ -2,10 +2,11 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AppProviders } from "@/providers";
 import "@/styles/globals.css";
+import { SITE_URL } from "@/lib/site-url";
 import PwaInstallPopup from "@/components/ui/pwa-install-popup";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://usecolala.com.br"),
+  metadataBase: new URL(SITE_URL),
 
   title: {
     default: "Colalá",
