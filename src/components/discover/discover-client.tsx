@@ -16,7 +16,7 @@ import type { Coordinates } from "@/lib/distance";
 import { cn } from "@/lib/utils";
 import { useSupabase } from "@/providers";
 import { categoriesService } from "@/services/categories";
-import { useSearchPlaces, type SearchPlacesFilters } from "@/features/search";
+import { useSearchPlaces, useSearchProfiles, type SearchPlacesFilters } from "@/features/search";
 import { useDebouncedValue, useUserGeolocation } from "@/hooks";
 import type { Category } from "@/types/category";
 
@@ -127,13 +127,18 @@ export function DiscoverClient() {
   );
 
   const placesQuery = useSearchPlaces(searchFilters);
+  const profilesQuery = useSearchProfiles(debouncedQuery);
   const places = placesQuery.data ?? [];
+  const profiles = profilesQuery.data ?? [];
 
   const hasFilter = countActiveFilters(appliedFilters) > 0;
   const hasActiveSearch = debouncedQuery.trim().length > 0 || hasFilter;
 
   const isLoadingPlaces =
     placesQuery.isLoading || (hasActiveSearch && placesQuery.isFetching);
+  const isLoadingProfiles =
+    profilesQuery.isLoading ||
+    (debouncedQuery.trim().length > 0 && profilesQuery.isFetching);
 
   const userCoordinates = isGrantedState(geoState)
     ? geoState.coordinates
@@ -334,6 +339,8 @@ export function DiscoverClient() {
               isLoading={isLoadingPlaces}
               userCoordinates={userCoordinates}
               query={debouncedQuery}
+              profiles={profiles}
+              isLoadingProfiles={isLoadingProfiles}
             />
           ) : (
             <DiscoverySections
