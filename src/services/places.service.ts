@@ -9,6 +9,7 @@ const PLACES_TABLE = "places";
 const PLACES_COLUMNS = `
   id,
   name,
+  slug,
   description,
   city,
   neighborhood,
@@ -78,6 +79,23 @@ const STOPWORDS = new Set([
   "pro",
 ]);
 
+// Termos que descrevem uma busca ampla, não um atributo literal do lugar.
+// Quando a consulta contém apenas esses termos, mostramos a listagem geral.
+const GENERIC_SEARCH_TERMS = new Set([
+  "lugar",
+  "lugares",
+  "sair",
+  "role",
+  "roles",
+  "passear",
+  "passeio",
+  "passeios",
+  "onde",
+  "ir",
+  "opcao",
+  "opcoes",
+]);
+
 // Normaliza texto para busca: minúsculas + sem acentos.
 // Ex.: "Romântico" -> "romantico", para casar com tag_slugs.
 function normalizeSearchText(value: string): string {
@@ -97,6 +115,28 @@ function tokenizeSearchText(value: string): string[] {
     .filter((token) => token.length > 2 && !STOPWORDS.has(token));
 }
 
+function compactSearchText(value: string): string {
+  return normalizeSearchText(value).replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+function scoreDirectPlaceMatch(
+  place: Place & { slug?: string | null },
+  query: string,
+): number {
+  const normalizedQuery = compactSearchText(query);
+  const name = compactSearchText(place.name);
+  const slug = compactSearchText(place.slug ?? "");
+  const address = compactSearchText(place.address ?? "");
+  const neighborhood = compactSearchText(place.neighborhood ?? "");
+
+  if (name === normalizedQuery || slug === normalizedQuery) return 1000;
+  if (name.includes(normalizedQuery)) return 900;
+  if (slug.includes(normalizedQuery)) return 850;
+  if (address.includes(normalizedQuery)) return 800;
+  if (neighborhood.includes(normalizedQuery)) return 700;
+  return 0;
+}
+
 export async function fetchPlaces(
   client: SupabaseBrowserClient,
   {
@@ -111,6 +151,78 @@ export async function fetchPlaces(
     limit,
   }: FetchPlacesClientOptions = {},
 ): Promise<Place[]> {
+  // Nomes próprios de lugares têm prioridade sobre a interpretação da IA.
+  // Assim, "ParkShopping" não pode virar uma busca semântica por parques.
+  const trimmedQuery = query?.trim();
+  if (trimmedQuery) {
+    const directTokens = tokenizeSearchText(trimmedQuery)
+      .map((token) => token.replace(/[,%()]/g, ""))
+      .filter(Boolean);
+
+    if (directTokens.length > 0) {
+      let directRequest = client
+        .from(PLACES_TABLE)
+        .select(PLACES_COLUMNS)
+        .eq("status", "published")
+        .order("created_at", { ascending: false });
+
+      const directConditions = directTokens
+        .map((token) =>
+          [
+            "name.ilike.%" + token + "%",
+            "slug.ilike.%" + token + "%",
+            "address.ilike.%" + token + "%",
+            "neighborhood.ilike.%" + token + "%",
+          ].join(","),
+        )
+        .join(",");
+
+      directRequest = directRequest.or(directConditions);
+
+      if (subcategoryIds && subcategoryIds.length > 0) {
+        directRequest = directRequest.in("category_id", subcategoryIds);
+      } else if (categoryId) {
+        directRequest = directRequest.eq("category_id", categoryId);
+      }
+      if (workFriendly) directRequest = directRequest.eq("work_friendly", true);
+      if (petFriendly) directRequest = directRequest.eq("pet_friendly", true);
+      if (wifi) directRequest = directRequest.eq("wifi", true);
+      if (acceptsBookClub) {
+        directRequest = directRequest.eq("accepts_book_club", true);
+      }
+      if (limit) directRequest = directRequest.limit(limit);
+
+      const { data: directData, error: directError } = await directRequest;
+      if (directError) {
+        console.error("[places] direct search error:", directError);
+        throw directError;
+      }
+
+      const directRows = (directData ?? []) as unknown as Array<
+        Place & { slug?: string | null }
+      >;
+      const normalizedQuery = compactSearchText(trimmedQuery);
+      const exactDirectRows = directRows.filter((place) =>
+        [
+          place.name,
+          place.slug ?? "",
+          place.address ?? "",
+          place.neighborhood ?? "",
+        ].some((value) => compactSearchText(value).includes(normalizedQuery)),
+      );
+
+      if (exactDirectRows.length > 0) {
+        return exactDirectRows
+          .sort(
+            (a, b) =>
+              scoreDirectPlaceMatch(b, trimmedQuery) -
+              scoreDirectPlaceMatch(a, trimmedQuery),
+          )
+          .map((place) => place as Place);
+      }
+    }
+  }
+
   const tagSlugs = (naturalLanguageIntent?.tag_slugs ?? []).map((slug) =>
     slug.toLowerCase(),
   );
@@ -144,7 +256,9 @@ export async function fetchPlaces(
   // Quando há intent, os keywords/tag_slugs dele guiam a busca textual, e
   // buscar pela query inteira ("cafeterias pra trabalhar") zeraria tudo.
   if (query?.trim() && !naturalLanguageIntent) {
-    const tokens = tokenizeSearchText(query.trim());
+    const tokens = tokenizeSearchText(query.trim()).filter(
+      (token) => !GENERIC_SEARCH_TERMS.has(normalizeSearchText(token)),
+    );
     if (tokens.length > 0) {
       const conditions = tokens
         .map(
@@ -154,6 +268,8 @@ export async function fetchPlaces(
         .join(",");
       request = request.or(conditions);
     }
+    // Se só restarem termos amplos (ex.: "lugares para sair"),
+    // não restringe a consulta textual: retorna lugares publicados.
   }
 
   // Subcategoria específica: filtra pela lista exata de IDs.
@@ -217,9 +333,22 @@ export async function fetchPlaces(
     }
   }
 
-  const keywords = (naturalLanguageIntent.keywords ?? []).map((keyword) =>
-    keyword.toLowerCase(),
-  );
+  const keywords = (naturalLanguageIntent.keywords ?? [])
+    .map((keyword) => normalizeSearchText(keyword.trim()))
+    .filter(
+      (keyword) =>
+        keyword.length > 0 && !GENERIC_SEARCH_TERMS.has(keyword),
+    );
+
+  // Uma intenção sem categoria, tag ou palavra-chave específica é ampla.
+  // Não transforme "lugares para sair" em zero resultados por falta de match literal.
+  if (
+    categoryIdsFromIntent.size === 0 &&
+    !hasTagIntent &&
+    keywords.length === 0
+  ) {
+    return rows;
+  }
 
   const matchesKeywords = (place: Place): boolean => {
     if (keywords.length === 0) return true;
