@@ -87,15 +87,12 @@ const GENERIC_SEARCH_TERMS = new Set([
   "sair",
   "role",
   "roles",
-  "rolê",
-  "rolês",
   "passear",
   "passeio",
   "passeios",
   "onde",
   "ir",
-  "opcoes",
-  "opção",
+  "opcao",
   "opcoes",
 ]);
 
