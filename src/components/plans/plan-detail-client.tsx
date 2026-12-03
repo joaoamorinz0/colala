@@ -116,7 +116,10 @@ function PersonLink({
 }) {
   const cls = "flex min-w-0 items-center gap-3";
   return profile.username ? (
-    <Link href={`/profile/${profile.username}`} className={cls}>
+    <Link
+      href={`/profile/${encodeURIComponent(profile.username)}`}
+      className={cls}
+    >
       {children}
     </Link>
   ) : (
