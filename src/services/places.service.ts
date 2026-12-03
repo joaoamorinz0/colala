@@ -79,6 +79,26 @@ const STOPWORDS = new Set([
   "pro",
 ]);
 
+// Termos que descrevem uma busca ampla, não um atributo literal do lugar.
+// Quando a consulta contém apenas esses termos, mostramos a listagem geral.
+const GENERIC_SEARCH_TERMS = new Set([
+  "lugar",
+  "lugares",
+  "sair",
+  "role",
+  "roles",
+  "rolê",
+  "rolês",
+  "passear",
+  "passeio",
+  "passeios",
+  "onde",
+  "ir",
+  "opcoes",
+  "opção",
+  "opcoes",
+]);
+
 // Normaliza texto para busca: minúsculas + sem acentos.
 // Ex.: "Romântico" -> "romantico", para casar com tag_slugs.
 function normalizeSearchText(value: string): string {
@@ -239,7 +259,9 @@ export async function fetchPlaces(
   // Quando há intent, os keywords/tag_slugs dele guiam a busca textual, e
   // buscar pela query inteira ("cafeterias pra trabalhar") zeraria tudo.
   if (query?.trim() && !naturalLanguageIntent) {
-    const tokens = tokenizeSearchText(query.trim());
+    const tokens = tokenizeSearchText(query.trim()).filter(
+      (token) => !GENERIC_SEARCH_TERMS.has(normalizeSearchText(token)),
+    );
     if (tokens.length > 0) {
       const conditions = tokens
         .map(
@@ -249,6 +271,8 @@ export async function fetchPlaces(
         .join(",");
       request = request.or(conditions);
     }
+    // Se só restarem termos amplos (ex.: "lugares para sair"),
+    // não restringe a consulta textual: retorna lugares publicados.
   }
 
   // Subcategoria específica: filtra pela lista exata de IDs.
@@ -312,9 +336,22 @@ export async function fetchPlaces(
     }
   }
 
-  const keywords = (naturalLanguageIntent.keywords ?? []).map((keyword) =>
-    keyword.toLowerCase(),
-  );
+  const keywords = (naturalLanguageIntent.keywords ?? [])
+    .map((keyword) => normalizeSearchText(keyword.trim()))
+    .filter(
+      (keyword) =>
+        keyword.length > 0 && !GENERIC_SEARCH_TERMS.has(keyword),
+    );
+
+  // Uma intenção sem categoria, tag ou palavra-chave específica é ampla.
+  // Não transforme "lugares para sair" em zero resultados por falta de match literal.
+  if (
+    categoryIdsFromIntent.size === 0 &&
+    !hasTagIntent &&
+    keywords.length === 0
+  ) {
+    return rows;
+  }
 
   const matchesKeywords = (place: Place): boolean => {
     if (keywords.length === 0) return true;
