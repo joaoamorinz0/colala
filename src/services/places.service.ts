@@ -9,6 +9,7 @@ const PLACES_TABLE = "places";
 const PLACES_COLUMNS = `
   id,
   name,
+  slug,
   description,
   city,
   neighborhood,
@@ -97,6 +98,28 @@ function tokenizeSearchText(value: string): string[] {
     .filter((token) => token.length > 2 && !STOPWORDS.has(token));
 }
 
+function compactSearchText(value: string): string {
+  return normalizeSearchText(value).replace(/[^\\p{L}\\p{N}]/gu, "");
+}
+
+function scoreDirectPlaceMatch(
+  place: Place & { slug?: string | null },
+  query: string,
+): number {
+  const normalizedQuery = compactSearchText(query);
+  const name = compactSearchText(place.name);
+  const slug = compactSearchText(place.slug ?? "");
+  const address = compactSearchText(place.address ?? "");
+  const neighborhood = compactSearchText(place.neighborhood ?? "");
+
+  if (name === normalizedQuery || slug === normalizedQuery) return 1000;
+  if (name.includes(normalizedQuery)) return 900;
+  if (slug.includes(normalizedQuery)) return 850;
+  if (address.includes(normalizedQuery)) return 800;
+  if (neighborhood.includes(normalizedQuery)) return 700;
+  return 0;
+}
+
 export async function fetchPlaces(
   client: SupabaseBrowserClient,
   {
@@ -111,6 +134,69 @@ export async function fetchPlaces(
     limit,
   }: FetchPlacesClientOptions = {},
 ): Promise<Place[]> {
+  // Nomes próprios de lugares têm prioridade sobre a interpretação da IA.
+  // Assim, "ParkShopping" não pode virar uma busca semântica por parques.
+  const trimmedQuery = query?.trim();
+  if (trimmedQuery) {
+    const directTokens = tokenizeSearchText(trimmedQuery)
+      .map((token) => token.replace(/[,%()]/g, ""))
+      .filter(Boolean);
+
+    if (directTokens.length > 0) {
+      let directRequest = client
+        .from(PLACES_TABLE)
+        .select(PLACES_COLUMNS)
+        .eq("status", "published")
+        .order("created_at", { ascending: false });
+
+      const directConditions = directTokens
+        .map((token) =>
+          [
+            "name.ilike.%" + token + "%",
+            "slug.ilike.%" + token + "%",
+            "address.ilike.%" + token + "%",
+            "neighborhood.ilike.%" + token + "%",
+          ].join(","),
+        )
+        .join(",");
+
+      directRequest = directRequest.or(directConditions);
+
+      if (subcategoryIds && subcategoryIds.length > 0) {
+        directRequest = directRequest.in("category_id", subcategoryIds);
+      } else if (categoryId) {
+        directRequest = directRequest.eq("category_id", categoryId);
+      }
+      if (workFriendly) directRequest = directRequest.eq("work_friendly", true);
+      if (petFriendly) directRequest = directRequest.eq("pet_friendly", true);
+      if (wifi) directRequest = directRequest.eq("wifi", true);
+      if (acceptsBookClub) {
+        directRequest = directRequest.eq("accepts_book_club", true);
+      }
+      if (limit) directRequest = directRequest.limit(limit);
+
+      const { data: directData, error: directError } = await directRequest;
+      if (directError) {
+        console.error("[places] direct search error:", directError);
+        throw directError;
+      }
+
+      const directRows = (directData ?? []) as unknown as Array<
+        Place & { slug?: string | null }
+      >;
+
+      if (directRows.length > 0) {
+        return directRows
+          .sort(
+            (a, b) =>
+              scoreDirectPlaceMatch(b, trimmedQuery) -
+              scoreDirectPlaceMatch(a, trimmedQuery),
+          )
+          .map((place) => place as Place);
+      }
+    }
+  }
+
   const tagSlugs = (naturalLanguageIntent?.tag_slugs ?? []).map((slug) =>
     slug.toLowerCase(),
   );
