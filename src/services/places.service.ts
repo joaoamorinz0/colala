@@ -99,7 +99,7 @@ function tokenizeSearchText(value: string): string[] {
 }
 
 function compactSearchText(value: string): string {
-  return normalizeSearchText(value).replace(/[^\\p{L}\\p{N}]/gu, "");
+  return normalizeSearchText(value).replace(/[^\p{L}\p{N}]/gu, "");
 }
 
 function scoreDirectPlaceMatch(
