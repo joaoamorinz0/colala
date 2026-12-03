@@ -184,9 +184,18 @@ export async function fetchPlaces(
       const directRows = (directData ?? []) as unknown as Array<
         Place & { slug?: string | null }
       >;
+      const normalizedQuery = compactSearchText(trimmedQuery);
+      const exactDirectRows = directRows.filter((place) =>
+        [
+          place.name,
+          place.slug ?? "",
+          place.address ?? "",
+          place.neighborhood ?? "",
+        ].some((value) => compactSearchText(value).includes(normalizedQuery)),
+      );
 
-      if (directRows.length > 0) {
-        return directRows
+      if (exactDirectRows.length > 0) {
+        return exactDirectRows
           .sort(
             (a, b) =>
               scoreDirectPlaceMatch(b, trimmedQuery) -
