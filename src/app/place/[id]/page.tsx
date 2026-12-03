@@ -314,9 +314,7 @@ async function RelatedPlaces({
                   className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
               ) : (
-                <div className="flex size-full items-center justify-center bg-gradient-to-br from-orange-50 to-amber-50">
-                  <MapPin className="size-6 text-orange-300" />
-                </div>
+                <div className="bg-muted size-full" />
               )}
             </div>
             <div className="p-3">
@@ -369,12 +367,8 @@ export default async function PlacePage({ params }: PlacePageProps) {
             className="size-full object-cover"
           />
         ) : (
-          <div className="flex size-full items-center justify-center bg-gradient-to-br from-orange-100 via-amber-50 to-orange-200">
-            <MapPin className="size-16 text-orange-300" />
-          </div>
+          <div className="bg-muted size-full" />
         )}
-
-        {/* Gradient overlay */}
         <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/70" />
 
         {/* Top bar — back & favorite */}
@@ -390,8 +384,6 @@ export default async function PlacePage({ params }: PlacePageProps) {
 
           <FavoriteButton placeId={place.id} />
         </div>
-
-        {/* Category + Name over hero */}
         <div className="absolute inset-x-0 bottom-0 p-5 pb-6">
           <h1 className="text-2xl leading-tight font-extrabold tracking-tight text-white drop-shadow-sm">
             {place.name}
