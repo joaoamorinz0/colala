@@ -244,9 +244,27 @@ export async function previewPlanInvite(
 export async function joinPlanByInvite(
   client: SupabaseBrowserClient,
   token: string,
-): Promise<void> {
-  const { error } = await client.rpc("join_plan_by_invite", { p_token: token });
+): Promise<string> {
+  const { data, error } = await client.rpc("join_plan_by_invite", { p_token: token });
   if (error) throw error;
+  return data as string;
+}
+
+/** Confirma a intenção de comparecer sem registrar check-in físico. */
+export async function confirmPlanPresence(
+  client: SupabaseBrowserClient,
+  planId: string,
+  userId: string,
+): Promise<void> {
+  const { data, error } = await client
+    .from("plan_participants")
+    .update({ presence_confirmed_at: new Date().toISOString() })
+    .eq("plan_id", planId)
+    .eq("user_id", userId)
+    .is("presence_confirmed_at", null)
+    .select("plan_id");
+  if (error) throw error;
+  if (!data?.length) throw new Error("Não foi possível confirmar a presença.");
 }
 
 export type InviteProfile = {
@@ -262,7 +280,11 @@ export type PlanDetail = Record<string, unknown> & {
   title: string | null;
   allow_participant_invites: boolean;
   members: Array<
-    InviteProfile & { is_owner: boolean; checked_in_at: string | null }
+    InviteProfile & {
+      is_owner: boolean;
+      presence_confirmed_at: string | null;
+      checked_in_at: string | null;
+    }
   >;
 };
 
