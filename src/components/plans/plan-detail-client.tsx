@@ -260,7 +260,7 @@ export function PlanDetailClient({ planId }: { planId: string }) {
           ? isDay || ended
             ? "Presença confirmada · ainda não chegou"
             : "Presença confirmada"
-          : "Participando do plano";
+          : "Aguardando confirmação";
 
   const startEditTitle = () => {
     setDraft(custom ?? "");
@@ -581,11 +581,6 @@ export function PlanDetailClient({ planId }: { planId: string }) {
             {isOwner
               ? "Ninguém além de você ainda. Chame a galera!"
               : "Só você por aqui por enquanto."}
-          </p>
-        )}
-        {detail.members.length > 1 && !showPending && (
-          <p className="text-sm text-[#6C625D]">
-            Quem confirmou presença aparece identificado na lista.
           </p>
         )}
       </section>
