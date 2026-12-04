@@ -17,10 +17,20 @@ type PublicProfilePageProps = {
   params: Promise<{ username: string }>;
 };
 
+// Next.js hands dynamic segments through still percent-encoded (e.g. a
+// trailing space in a username arrives as "%20"), so decode before querying.
+function decodeUsername(username: string) {
+  try {
+    return decodeURIComponent(username);
+  } catch {
+    return username;
+  }
+}
+
 // ─── Metadata ──────────────────────────────────────────────────────────────────
 export async function generateMetadata({ params }: PublicProfilePageProps) {
   const { username } = await params;
-  const profile = await fetchProfileByUsername(username);
+  const profile = await fetchProfileByUsername(decodeUsername(username));
 
   return {
     title: profile?.name ? `${profile.name} (@${profile.username})` : username,
@@ -35,7 +45,7 @@ export default async function PublicProfilePage({
   params,
 }: PublicProfilePageProps) {
   const { username } = await params;
-  const profile = await fetchProfileByUsername(username);
+  const profile = await fetchProfileByUsername(decodeUsername(username));
 
   if (!profile) {
     notFound();
