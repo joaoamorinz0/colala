@@ -25,6 +25,7 @@ import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { useSupabase } from "@/providers";
 import {
+  confirmPlanPresence,
   fetchPlanDetail,
   leavePlan,
   removePlan,
@@ -167,6 +168,14 @@ export function PlanDetailClient({ planId }: { planId: string }) {
     },
     onError: fail("Não foi possível salvar o título."),
   });
+  const confirmPresence = useMutation({
+    mutationFn: () => confirmPlanPresence(client!, planId, user!.id),
+    onSuccess: () => {
+      refresh();
+      toast.show("Presença confirmada!", "success");
+    },
+    onError: fail("Não foi possível confirmar sua presença agora."),
+  });
   const checkin = useMutation({
     mutationFn: async () => {
       const { error } = await client!.rpc("checkin_event", {
@@ -247,9 +256,11 @@ export function PlanDetailClient({ planId }: { planId: string }) {
       ? `Chegou às ${timeOnly.format(new Date(m.checked_in_at))}`
       : m.is_owner
         ? "Organizador"
-        : isDay || ended
-          ? "Confirmou, ainda não chegou"
-          : "Confirmou presença";
+        : m.presence_confirmed_at
+          ? isDay || ended
+            ? "Presença confirmada · ainda não chegou"
+            : "Presença confirmada"
+          : "Participando do plano";
 
   const startEditTitle = () => {
     setDraft(custom ?? "");
@@ -506,7 +517,7 @@ export function PlanDetailClient({ planId }: { planId: string }) {
         <div className="flex justify-between">
           <h3 className="font-bold">Quem vai</h3>
           <span className="text-sm text-[#6C625D]">
-            {detail.members.length} confirmados
+            {detail.members.length} participantes
           </span>
         </div>
         <ul className="space-y-3">
@@ -523,6 +534,21 @@ export function PlanDetailClient({ planId }: { planId: string }) {
                   </small>
                 </span>
               </PersonLink>
+              {m.id === user?.id && !m.is_owner && !m.presence_confirmed_at && (
+                <button
+                  type="button"
+                  onClick={() => confirmPresence.mutate()}
+                  disabled={confirmPresence.isPending}
+                  className="shrink-0 rounded-full bg-[#B74D36] px-3 py-2 text-xs font-bold text-white disabled:opacity-60"
+                >
+                  {confirmPresence.isPending ? "Confirmando…" : "Confirmar presença"}
+                </button>
+              )}
+              {m.id === user?.id && !m.is_owner && m.presence_confirmed_at && (
+                <span className="shrink-0 rounded-full bg-[#E1F1E7] px-3 py-2 text-xs font-bold text-[#236244]">
+                  Presença confirmada
+                </span>
+              )}
               {m.checked_in_at && (
                 <span className="text-xs font-bold text-[#236244]">✓</span>
               )}
@@ -558,7 +584,9 @@ export function PlanDetailClient({ planId }: { planId: string }) {
           </p>
         )}
         {detail.members.length > 1 && !showPending && (
-          <p className="text-sm text-[#6C625D]">Todo mundo confirmou.</p>
+          <p className="text-sm text-[#6C625D]">
+            Quem confirmou presença aparece identificado na lista.
+          </p>
         )}
       </section>
 

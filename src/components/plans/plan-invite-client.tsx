@@ -23,9 +23,9 @@ export function PlanInviteClient({
 
   const join = useMutation({
     mutationFn: () => joinPlanByInvite(client!, token),
-    onSuccess: () => {
-      toast.show("Você entrou no rolê!", "success");
-      router.push("/planos");
+    onSuccess: (planId) => {
+      toast.show("Você entrou no rolê! Agora confirme sua presença.", "success");
+      router.push(`/planos/${planId}`);
     },
     onError: () => toast.show("Convite inválido ou expirado.", "error"),
   });
