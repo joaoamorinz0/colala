@@ -16,8 +16,17 @@ const withPWA = withPWAInit({
     navigationPreload: false,
     runtimeCaching: [
       {
-        urlPattern: ({ sameOrigin, url }) =>
+        // Only real document navigations (direct loads/refreshes) go here.
+        // Next.js's RSC prefetch/transition fetches for /profile/[username]
+        // match the same path but use request.mode "cors", not "navigate";
+        // they're routinely aborted when a user taps through search results
+        // or a Plan's participant list before the fetch resolves, and
+        // NetworkOnly throws "no-response" on any aborted fetch. Scoping to
+        // navigate mode keeps those RSC fetches on the default
+        // pages-rsc/pages-rsc-prefetch routes, which tolerate aborts.
+        urlPattern: ({ request, sameOrigin, url }) =>
           sameOrigin &&
+          request.mode === "navigate" &&
           url.pathname.startsWith("/profile/") &&
           url.pathname !== "/profile/edit",
         handler: "NetworkOnly",
