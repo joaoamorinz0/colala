@@ -9,6 +9,12 @@ export type Collaborator = {
   avatar_url: string | null;
   logo_url: string | null;
   short_description: string | null;
+  bio?: string | null;
+  tagline?: string | null;
+  about?: string | null;
+  areas?: string[] | null;
+  cover_image?: string | null;
+  layout_theme?: "magazine" | "journal" | "guide" | null;
   cor_primaria: string;
   cor_secundaria: string | null;
   fonte: string | null;
