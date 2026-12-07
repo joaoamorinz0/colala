@@ -156,11 +156,11 @@ export function EventCuratorSection({ curators }: EventCuratorSectionProps) {
             return <div key={curator.id}>{content}</div>;
           }
 
-          if (internalUrl) {
+          if (curator.slug) {
             return (
               <Link
                 key={curator.id}
-                href={internalUrl}
+                href={`/curadoria/${curator.slug}`}
                 className="block transition-opacity hover:opacity-95 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none"
               >
                 {content}
