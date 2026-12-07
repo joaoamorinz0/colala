@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -52,7 +52,35 @@ import {
 import { AddEventSheet } from "@/components/curators/add-event-sheet";
 import { AddPostSheet } from "@/components/curators/add-post-sheet";
 import { AddHighlightSheet } from "@/components/curators/add-highlight-sheet";
+import { EditProfileSheet } from "@/components/curators/edit-profile-sheet";
 import { BadgeCelebration } from "@/components/curators/badge-celebration";
+import { UnfollowSheet } from "@/components/curators/unfollow-sheet";
+import { useToast } from "@/components/ui/toast";
+
+/** Fundo de capa gerado quando a curadoria não tem `cover_image` própria:
+ * gradiente da cor primária para um tom mais escuro + textura de pontos
+ * discreta (opacidade 0.12), sem reaproveitar a foto de perfil. */
+function generatedCoverStyle(color: string): CSSProperties {
+  return {
+    backgroundImage: [
+      `url("data:image/svg+xml,${encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="4" cy="4" r="2" fill="white" opacity="0.12"/></svg>',
+      )}")`,
+      `linear-gradient(160deg, ${color} 0%, ${darken(color, 0.35)} 100%)`,
+    ].join(", "),
+    backgroundRepeat: "repeat, no-repeat",
+  };
+}
+
+function darken(hex: string, amount: number): string {
+  const clean = hex.replace("#", "");
+  if (clean.length !== 6) return hex;
+  const num = parseInt(clean, 16);
+  const r = Math.max(0, Math.round(((num >> 16) & 255) * (1 - amount)));
+  const g = Math.max(0, Math.round(((num >> 8) & 255) * (1 - amount)));
+  const b = Math.max(0, Math.round((num & 255) * (1 - amount)));
+  return `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+}
 
 type CuratorPageClientProps = {
   curator: Collaborator;
@@ -112,8 +140,10 @@ export function CuratorPageClient({
   initialHighlights,
 }: CuratorPageClientProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { client, user } = useSupabase();
   const queryClient = useQueryClient();
+  const toast = useToast();
   const [shareFeedback, setShareFeedback] = useState(false);
   const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
   const [agendaFilter, setAgendaFilter] = useState<
@@ -121,11 +151,13 @@ export function CuratorPageClient({
   >("proximas");
   const { canManage } = useCuratorPermission(curator.id);
   const [activeSheet, setActiveSheet] = useState<CuratorFabAction | null>(null);
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [showUnfollowConfirm, setShowUnfollowConfirm] = useState(false);
   const [followToast, setFollowToast] = useState<string | null>(null);
+  const followButtonRef = useRef<HTMLButtonElement>(null);
 
   const displayName = curator.name ?? curator.nome ?? "Curadoria";
-  const cover = curator.cover_image || curator.avatar_url || curator.logo_url;
+  const cover = curator.cover_image;
   const avatar = curator.avatar_url || curator.logo_url;
   const tagline = curator.tagline || curator.short_description;
   const about = curator.about || curator.bio;
@@ -148,10 +180,7 @@ export function CuratorPageClient({
 
   const followingQuery = useQuery({
     queryKey: ["curator-following", curator.id, user?.id],
-    queryFn: () =>
-      user
-        ? fetchIsFollowingCurator(curator.id, user.id)
-        : Promise.resolve(false),
+    queryFn: () => fetchIsFollowingCurator(curator.id),
     enabled: Boolean(user),
   });
 
@@ -169,33 +198,40 @@ export function CuratorPageClient({
   });
 
   const followMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (nextIsFollowing: boolean) => {
       if (!client || !user) {
-        router.push(`/login?redirectTo=${encodeURIComponent(redirectTo)}`);
+        router.push(
+          `/login?redirectTo=${encodeURIComponent(redirectTo)}&autofollow=1`,
+        );
         return;
       }
-      await toggleCuratorFollow(
-        client,
-        user.id,
-        curator.id,
-        Boolean(followingQuery.data),
-      );
+      await toggleCuratorFollow(curator.id, !nextIsFollowing);
     },
-    onMutate: async () => {
-      if (!user) return;
+    onMutate: async (nextIsFollowing: boolean) => {
+      if (!user) return { previous: undefined };
       await queryClient.cancelQueries({
         queryKey: ["curator-following", curator.id, user.id],
       });
+      const previous = followingQuery.data;
       queryClient.setQueryData(
         ["curator-following", curator.id, user.id],
-        !followingQuery.data,
+        nextIsFollowing,
       );
-      if (!followingQuery.data) {
+      if (nextIsFollowing) {
         setFollowToast(
           `Você vai ver as novidades da ${firstName(displayName)} aqui e no Descobrir`,
         );
         setTimeout(() => setFollowToast(null), 3000);
       }
+      return { previous };
+    },
+    onError: (_err, _vars, context) => {
+      if (!user) return;
+      queryClient.setQueryData(
+        ["curator-following", curator.id, user.id],
+        (context as { previous?: boolean } | undefined)?.previous ?? false,
+      );
+      toast.show("Não deu pra seguir agora. Tenta de novo?", "error");
     },
     onSettled: () => {
       queryClient.invalidateQueries({
@@ -204,8 +240,20 @@ export function CuratorPageClient({
       queryClient.invalidateQueries({
         queryKey: ["curator-stats", curator.id],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["discover-curators"],
+      });
     },
   });
+
+  // Veio do login após clicar em Seguir deslogado: segue automaticamente.
+  useEffect(() => {
+    if (!user || searchParams.get("autofollow") !== "1") return;
+    if (followingQuery.data) return;
+    followMutation.mutate(true);
+    router.replace(redirectTo as never);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, searchParams]);
 
   const progressQuery = useQuery({
     queryKey: ["curator-progress", curator.id, user?.id],
@@ -270,7 +318,7 @@ export function CuratorPageClient({
 
       <div className="pb-[calc(var(--spacing-navbar)+env(safe-area-inset-bottom)+1.5rem)]">
         {/* 1. Capa */}
-        <section className="relative h-[300px] w-full overflow-hidden">
+        <section className="relative h-[320px] w-full overflow-hidden">
           {cover ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -281,10 +329,20 @@ export function CuratorPageClient({
           ) : (
             <div
               className="size-full"
-              style={{ backgroundColor: curatorColor }}
+              style={generatedCoverStyle(curatorColor)}
             />
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
+
+          {canManage && !cover && (
+            <button
+              type="button"
+              onClick={() => setEditProfileOpen(true)}
+              className="absolute top-16 right-4 rounded-full bg-white/90 px-3.5 py-2 text-xs font-bold text-[#241F1C] shadow-sm focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+            >
+              Adicionar capa
+            </button>
+          )}
 
           <div className="absolute inset-x-0 top-0 flex items-center justify-between p-4">
             <button
@@ -311,7 +369,12 @@ export function CuratorPageClient({
             </span>
           )}
 
-          <div className="absolute inset-x-0 bottom-0 space-y-1 p-4 text-white">
+          <div
+            className="absolute inset-x-0 space-y-1 px-4 text-white"
+            style={{ bottom: "56px" }}
+          >
+            {/* rótulo e tagline ficam acima da área onde o avatar entra
+                (que sobrepõe a capa com margin-top negativo), nunca sob ele */}
             {areas.length > 0 && (
               <p className="text-[11px] font-bold tracking-[0.15em] uppercase">
                 CURADORIA DE {areas.join(" & ").toUpperCase()}
@@ -406,16 +469,17 @@ export function CuratorPageClient({
               </div>
               <div className="relative">
                 <button
+                  ref={followButtonRef}
                   type="button"
                   aria-label={
                     followingQuery.data ? "Deixar de seguir" : "Seguir"
                   }
                   onClick={() => {
                     if (followingQuery.data) {
-                      setShowUnfollowConfirm((v) => !v);
+                      setShowUnfollowConfirm(true);
                       return;
                     }
-                    followMutation.mutate();
+                    followMutation.mutate(true);
                   }}
                   className={cn(
                     "flex h-11 items-center gap-1.5 rounded-full px-5 text-sm font-bold transition-colors focus-visible:ring-2 focus-visible:ring-[#241F1C] focus-visible:outline-none",
@@ -427,32 +491,13 @@ export function CuratorPageClient({
                   {followingQuery.data && <Check className="size-4" />}
                   {followingQuery.data ? "Seguindo" : "Seguir"}
                 </button>
-                {showUnfollowConfirm && (
-                  <div className="absolute top-full right-0 z-10 mt-2 w-48 rounded-[14px] bg-white p-3 shadow-xl">
-                    <p className="text-xs font-medium text-[#241F1C]">
-                      Deixar de seguir?
-                    </p>
-                    <div className="mt-2 flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setShowUnfollowConfirm(false)}
-                        className="h-8 flex-1 rounded-full bg-[#F6F2EC] text-xs font-semibold text-[#241F1C]"
-                      >
-                        Cancelar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowUnfollowConfirm(false);
-                          followMutation.mutate();
-                        }}
-                        className="h-8 flex-1 rounded-full bg-[#241F1C] text-xs font-semibold text-white"
-                      >
-                        Deixar de seguir
-                      </button>
-                    </div>
-                  </div>
-                )}
+                <UnfollowSheet
+                  open={showUnfollowConfirm}
+                  name={firstName(displayName)}
+                  triggerRef={followButtonRef}
+                  onClose={() => setShowUnfollowConfirm(false)}
+                  onConfirm={() => followMutation.mutate(false)}
+                />
               </div>
             </div>
           </section>
@@ -618,8 +663,20 @@ export function CuratorPageClient({
             <footer className="space-y-1 border-t border-[#E3DACE] pt-4 text-center text-xs text-[#6B625B]">
               {(contributorsQuery.data ?? []).map((contributor, idx) => (
                 <p key={idx}>
-                  Página construída com {contributor.name} · colaborador do
-                  projeto Colalá
+                  Página construída com{" "}
+                  {contributor.username ? (
+                    <Link
+                      href={`/profile/${contributor.username}` as never}
+                      className="font-semibold text-[#241F1C] hover:underline"
+                    >
+                      {contributor.name}
+                    </Link>
+                  ) : (
+                    <span className="font-semibold text-[#241F1C]">
+                      {contributor.name}
+                    </span>
+                  )}
+                  {contributor.label ? ` · ${contributor.label}` : ""}
                 </p>
               ))}
             </footer>
@@ -644,6 +701,11 @@ export function CuratorPageClient({
             open={activeSheet === "highlight"}
             onClose={() => setActiveSheet(null)}
             collaboratorId={curator.id}
+          />
+          <EditProfileSheet
+            open={editProfileOpen}
+            onClose={() => setEditProfileOpen(false)}
+            curator={curator}
           />
         </>
       )}
