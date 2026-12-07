@@ -1,34 +1,31 @@
 "use client";
 
 import { useEffect } from "react";
+import { getGoogleFontImportUrl } from "@/lib/font-catalog";
 
 export type GoogleFontLoaderProps = {
+  /** IDs do catálogo (`font-catalog.ts`), ex. "fira-sans" — não o nome da fonte. */
   fonts?: Array<string | null | undefined>;
 };
 
 export function GoogleFontLoader({ fonts = [] }: GoogleFontLoaderProps) {
+  const fontsKey = fonts.filter(Boolean).join("|");
+
   useEffect(() => {
-    const uniqueFonts = Array.from(
-      new Set(
-        fonts
-          .filter(Boolean)
-          .map((font) => font!.trim())
-          .filter((font) => font.length > 0),
-      ),
+    const uniqueFontIds = Array.from(
+      new Set(fontsKey.split("|").filter((font) => font.length > 0)),
     );
 
-    if (!uniqueFonts.length) return;
+    if (!uniqueFontIds.length) return;
 
     const currentLinks = Array.from(
       document.head.querySelectorAll("link[data-google-font-loader='true']"),
     );
     currentLinks.forEach((link) => link.remove());
 
-    const imports = uniqueFonts
-      .map((font) => {
-        const normalized = font.replace(/\s+/g, "+");
-        return `https://fonts.googleapis.com/css2?family=${normalized}:wght@400;500;600;700;800&display=swap`;
-      })
+    const imports = uniqueFontIds
+      .map((fontId) => getGoogleFontImportUrl(fontId))
+      .filter((href): href is string => Boolean(href))
       .map((href) => {
         const existing = document.head.querySelector(`link[href="${href}"]`);
         if (existing) return existing;
@@ -44,7 +41,7 @@ export function GoogleFontLoader({ fonts = [] }: GoogleFontLoaderProps) {
     return () => {
       imports.forEach((link) => link.remove());
     };
-  }, [fonts]);
+  }, [fontsKey]);
 
   return null;
 }

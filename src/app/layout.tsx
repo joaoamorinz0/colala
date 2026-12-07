@@ -4,6 +4,7 @@ import { AppProviders } from "@/providers";
 import "@/styles/globals.css";
 import { SITE_URL } from "@/lib/site-url";
 import PwaInstallPopup from "@/components/ui/pwa-install-popup";
+import { DevSwCleanup } from "@/components/ui/dev-sw-cleanup";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -104,6 +105,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
   return (
     <html lang="pt-BR" suppressHydrationWarning>
       <body>
+        <DevSwCleanup />
         <AppProviders>{children}</AppProviders>
         <PwaInstallPopup />
       </body>
