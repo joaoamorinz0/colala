@@ -26,6 +26,20 @@ export default function AdminEventsPage() {
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sortAz, setSortAz] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+
+  const categories = Array.from(
+    new Map(
+      events
+        .filter((e) => e.category)
+        .map((e) => [e.category!.id, e.category!]),
+    ).values(),
+  ).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+
+  const displayedEvents = events
+    .filter((e) => categoryFilter === "all" || e.category_id === categoryFilter)
+    .sort((a, b) => (sortAz ? a.name.localeCompare(b.name, "pt-BR") : 0));
 
   useEffect(() => {
     const loadEvents = async () => {
@@ -88,6 +102,29 @@ export default function AdminEventsPage() {
         </div>
       )}
 
+      {!loading && events.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-end gap-3">
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="border-border bg-card text-foreground rounded-lg border px-3 py-2 text-sm"
+          >
+            <option value="all">Todas as categorias</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <button
+            onClick={() => setSortAz((v) => !v)}
+            className="border-border bg-card hover:bg-muted text-foreground rounded-lg border px-4 py-2 text-sm font-medium transition-colors"
+          >
+            {sortAz ? "Ordem padrão" : "Ordenar A-Z"}
+          </button>
+        </div>
+      )}
+
       {loading ? (
         <LoadingSpinner />
       ) : events.length === 0 ? (
@@ -126,7 +163,7 @@ export default function AdminEventsPage() {
                 </tr>
               </thead>
               <tbody>
-                {events.map((event) => {
+                {displayedEvents.map((event) => {
                   const statusKey = (event.status ?? "draft") as EventStatus;
                   const statusCfg = STATUS_CONFIG[statusKey];
                   const { day, month } = formatDayMonth(event.start_date);

@@ -1,28 +1,67 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AdminLayout, PageHeader } from "@/components/admin";
+import { AdminLayout, PageHeader, LoadingSpinner } from "@/components/admin";
+import { createSupabaseBrowserClient } from "@/lib/supabase";
+import {
+  getAllPlaces,
+  getAllCategories,
+  getAllReviews,
+} from "@/services/admin.service";
 import { MapPin, Tags, Star, ArrowRight } from "lucide-react";
 
 export default function AdminDashboard() {
+  const [counts, setCounts] = useState({
+    places: 0,
+    categories: 0,
+    reviews: 0,
+  });
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const loadCounts = async () => {
+      try {
+        const client = createSupabaseBrowserClient();
+        if (!client) throw new Error("Supabase não configurado");
+
+        const [places, categories, reviews] = await Promise.all([
+          getAllPlaces(client),
+          getAllCategories(client),
+          getAllReviews(client),
+        ]);
+
+        setCounts({
+          places: places.length,
+          categories: categories.length,
+          reviews: reviews.length,
+        });
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadCounts();
+  }, []);
+
   const stats = [
     {
       title: "Locais",
-      count: 0,
+      count: counts.places,
       description: "Locais cadastrados",
       icon: MapPin,
       href: "/admin/places",
     },
     {
       title: "Categorias",
-      count: 0,
+      count: counts.categories,
       description: "Categorias ativas",
       icon: Tags,
       href: "/admin/categories",
     },
     {
       title: "Avaliações",
-      count: 0,
+      count: counts.reviews,
       description: "Reviews cadastradas",
       icon: Star,
       href: "/admin/reviews",
@@ -35,6 +74,8 @@ export default function AdminDashboard() {
         title="Dashboard"
         description="Bem-vindo ao painel administrativo"
       />
+
+      {loading && <LoadingSpinner />}
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         {stats.map((stat) => {

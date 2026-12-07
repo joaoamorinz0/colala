@@ -27,6 +27,11 @@ export default function PlacesPage() {
   const [places, setPlaces] = useState<Place[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sortAz, setSortAz] = useState(false);
+
+  const displayedPlaces = sortAz
+    ? [...places].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
+    : places;
 
   useEffect(() => {
     const loadPlaces = async () => {
@@ -96,6 +101,17 @@ export default function PlacesPage() {
         </div>
       )}
 
+      {!loading && places.length > 0 && (
+        <div className="mb-4 flex justify-end">
+          <button
+            onClick={() => setSortAz((v) => !v)}
+            className="border-border bg-card hover:bg-muted text-foreground rounded-lg border px-4 py-2 text-sm font-medium transition-colors"
+          >
+            {sortAz ? "Ordem padrão" : "Ordenar A-Z"}
+          </button>
+        </div>
+      )}
+
       {loading ? (
         <LoadingSpinner />
       ) : places.length === 0 ? (
@@ -132,7 +148,7 @@ export default function PlacesPage() {
                 </tr>
               </thead>
               <tbody>
-                {places.map((place) => {
+                {displayedPlaces.map((place) => {
                   const statusKey = (place.status ??
                     "published") as PlaceStatus;
                   const statusCfg = STATUS_CONFIG[statusKey];
