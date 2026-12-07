@@ -126,11 +126,13 @@ function HighlightCard({
           />
         )}
 
-        {highlight.kind === "event" && highlight.event && (
-          <span className="absolute top-3 left-3 inline-flex items-center rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[#241F1C]">
-            {getPillLabel(highlight.event as unknown as Event)}
-          </span>
-        )}
+        {highlight.kind === "event" &&
+          highlight.event &&
+          getPillLabel(highlight.event as unknown as Event) && (
+            <span className="absolute top-3 left-3 inline-flex items-center rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[#241F1C]">
+              {getPillLabel(highlight.event as unknown as Event)}
+            </span>
+          )}
 
         <div className="absolute inset-x-0 bottom-0 space-y-1.5 bg-gradient-to-t from-black/70 to-transparent p-4">
           {title ? (
@@ -166,7 +168,8 @@ function HighlightCard({
   );
 }
 
-function getPillLabel(event: Event): string {
+function getPillLabel(event: Event): string | null {
+  if (!event.start_date) return null;
   const { day, month } = formatDayMonth(event.start_date);
   const price = getEventPriceLabel(event);
   return `${day} ${month} · ${price}`;

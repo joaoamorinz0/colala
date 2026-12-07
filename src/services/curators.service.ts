@@ -167,7 +167,7 @@ export async function fetchVisibleHighlights(
       sort_order,
       visible_from,
       visible_until,
-      event:events(id, name, cover_image),
+      event:events(id, name, cover_image, start_date, is_free, price),
       place:places(id, name, cover_image),
       post:curator_posts(id, title, image_url)
     `,
@@ -537,7 +537,7 @@ export async function fetchAllHighlights(
       sort_order,
       visible_from,
       visible_until,
-      event:events(id, name, cover_image),
+      event:events(id, name, cover_image, start_date, is_free, price),
       place:places(id, name, cover_image),
       post:curator_posts(id, title, image_url)
     `,
