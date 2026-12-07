@@ -30,6 +30,7 @@ import {
 import { AddEventSheet } from "@/components/curators/add-event-sheet";
 import { AddPostSheet } from "@/components/curators/add-post-sheet";
 import { AddHighlightSheet } from "@/components/curators/add-highlight-sheet";
+import { EditProfileSheet } from "@/components/curators/edit-profile-sheet";
 import type { Event } from "@/types/event";
 import type { CuratorHighlight } from "@/types/curator-highlight";
 
@@ -121,6 +122,7 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
   const [highlightDefaultUntil, setHighlightDefaultUntil] = useState<
     Date | undefined
   >(undefined);
+  const [editingProfile, setEditingProfile] = useState(false);
 
   function handleFabSelect(action: CuratorFabAction) {
     setEditingEvent(null);
@@ -220,12 +222,21 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
               Sua curadoria
             </h1>
           </div>
-          <Link
-            href={publicUrl as never}
-            className="flex h-9 shrink-0 items-center rounded-full bg-white px-3.5 text-xs font-semibold text-[#241F1C]"
-          >
-            Ver como visitante
-          </Link>
+          <div className="flex shrink-0 flex-col items-end gap-2">
+            <Link
+              href={publicUrl as never}
+              className="flex h-9 items-center rounded-full bg-white px-3.5 text-xs font-semibold text-[#241F1C]"
+            >
+              Ver como visitante
+            </Link>
+            <button
+              type="button"
+              onClick={() => setEditingProfile(true)}
+              className="flex h-9 items-center rounded-full bg-white px-3.5 text-xs font-semibold text-[#241F1C]"
+            >
+              Editar perfil
+            </button>
+          </div>
         </section>
 
         {/* 2. Impacto da semana */}
@@ -527,6 +538,12 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
         initialData={editingHighlight ?? undefined}
         defaultTarget={highlightTarget}
         defaultVisibleUntil={highlightDefaultUntil}
+      />
+
+      <EditProfileSheet
+        open={editingProfile}
+        onClose={() => setEditingProfile(false)}
+        curator={curator}
       />
 
       <Navbar />
