@@ -37,10 +37,41 @@ export const curatorHighlightSchema = z
 
 export const curatorProfileSchema = z.object({
   tagline: z.string().trim().max(140).optional().nullable().or(z.literal("")),
-  about: z.string().trim().optional().nullable().or(z.literal("")),
+  about: z.string().trim().max(1500).optional().nullable().or(z.literal("")),
   areas: z.array(z.string().trim().min(1)).max(10),
   cover_image: z.string().trim().url().optional().nullable().or(z.literal("")),
   avatar_url: z.string().trim().url().optional().nullable().or(z.literal("")),
+  cor_primaria: z
+    .string()
+    .trim()
+    .regex(/^#[0-9a-fA-F]{6}$/, "Use uma cor no formato #RRGGBB."),
+  font_family: z.string().trim().optional().nullable(),
+  layout_theme: z.enum(["magazine", "journal", "guide"]),
+});
+
+/** Validação completa do formulário /curadoria/[slug]/editar. */
+export const curatorEditProfileSchema = z.object({
+  name: z.string().trim().min(1, "Digite o nome de exibição.").max(60),
+  tagline: z.string().trim().max(140).optional().nullable().or(z.literal("")),
+  about: z.string().trim().max(1500).optional().nullable().or(z.literal("")),
+  areas: z.array(z.string().trim().min(1)).max(5, "No máximo 5 áreas."),
+  cover_image: z.string().trim().url().optional().nullable().or(z.literal("")),
+  avatar_url: z.string().trim().url().optional().nullable().or(z.literal("")),
+  instagram: z
+    .string()
+    .trim()
+    .max(30)
+    .regex(/^[a-zA-Z0-9._]*$/, "Use só letras, números, pontos e underline.")
+    .optional()
+    .nullable()
+    .or(z.literal("")),
+  website_url: z
+    .string()
+    .trim()
+    .url("Digite uma URL válida.")
+    .optional()
+    .nullable()
+    .or(z.literal("")),
   cor_primaria: z
     .string()
     .trim()

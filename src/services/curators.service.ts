@@ -709,11 +709,14 @@ export async function updateCuratorHighlight(
 }
 
 export type CollaboratorProfileInput = {
+  name?: string;
   tagline: string | null;
   about: string | null;
   areas: string[];
   cover_image: string | null;
   avatar_url: string | null;
+  instagram?: string | null;
+  website_url?: string | null;
   cor_primaria: string;
   font_family: string | null;
   layout_theme: "magazine" | "journal" | "guide";
