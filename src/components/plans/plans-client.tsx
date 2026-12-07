@@ -118,7 +118,7 @@ function PlanList({ status }: { status: PlanStatus }) {
   const query = useQuery({
     queryKey: [...PLANS_QUERY_KEY, user?.id, status],
     enabled: Boolean(client && user),
-    queryFn: () => fetchPlans(client!, status),
+    queryFn: () => fetchPlans(client!, status, user!.id),
   });
 
   if (query.isLoading) {
