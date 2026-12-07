@@ -25,6 +25,7 @@ export function EventCard({ event, className }: EventCardProps) {
   const { day, month } = formatDayMonth(event.start_date);
   const locationLabel = getEventLocationLabel(event);
   const priceLabel = getEventPriceLabel(event);
+  const curatorFirstName = event.collaborator?.nome?.split(" ")[0];
 
   return (
     <Link href={`/experiencias/${event.id}`} className={cn("block", className)}>
@@ -53,6 +54,11 @@ export function EventCard({ event, className }: EventCardProps) {
             <p className="text-foreground text-sm font-semibold">
               {formatEventDateLabel(event)}
             </p>
+            {curatorFirstName && (
+              <p className="text-muted-foreground mt-0.5 text-[11px]">
+                Indicado por {curatorFirstName}
+              </p>
+            )}
             {locationLabel && (
               <p className="text-muted-foreground mt-1 flex items-center gap-1 text-xs">
                 <MapPin className="size-3 shrink-0" />

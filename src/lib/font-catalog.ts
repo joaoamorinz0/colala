@@ -181,7 +181,13 @@ export function getGoogleFontImportUrl(
 ): string | null {
   const option = getFontOptionById(fontId);
   const weights = option.weights.join(";");
-  const family = encodeURIComponent(option.family.replace(/\s+/g, "+"));
+  // "+" representa espaço na API do Google Fonts: não pode ser escapado
+  // para "%2B" (encodeURIComponent escaparia), senão a família não é
+  // reconhecida e a API responde 400.
+  const family = option.family
+    .split(/\s+/)
+    .map((part) => encodeURIComponent(part))
+    .join("+");
   return `https://fonts.googleapis.com/css2?family=${family}:wght@${weights}&display=swap`;
 }
 

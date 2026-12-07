@@ -1,4 +1,5 @@
 import type { Collaborator } from "@/types/collaborator";
+import Link from "next/link";
 import { ArrowUpRight, Globe, Instagram } from "lucide-react";
 import { getFontOptionById } from "@/lib/font-catalog";
 import { GoogleFontLoader } from "@/components/ui/google-font-loader";
@@ -54,14 +55,11 @@ export function EventCuratorSection({ curators }: EventCuratorSectionProps) {
           const instagramUrl = toInstagramUrl(
             curator.instagram_url ?? curator.instagram ?? null,
           );
-          const profileUrl = siteUrl || instagramUrl || "";
+          const internalUrl = curator.slug ? `/curadoria/${curator.slug}` : "";
+          const profileUrl = internalUrl || siteUrl || instagramUrl || "";
           const description = curator.short_description?.trim();
           const logo = curator.logo_url || curator.avatar_url;
-          const displayLabel = siteUrl
-            ? "Conheça o site"
-            : instagramUrl
-              ? "Conheça a curadoria"
-              : "Curadoria";
+          const displayLabel = "Conheça a curadoria";
 
           const content = (
             <div
@@ -156,6 +154,18 @@ export function EventCuratorSection({ curators }: EventCuratorSectionProps) {
 
           if (!profileUrl) {
             return <div key={curator.id}>{content}</div>;
+          }
+
+          if (curator.slug) {
+            return (
+              <Link
+                key={curator.id}
+                href={`/curadoria/${curator.slug}`}
+                className="block transition-opacity hover:opacity-95 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none"
+              >
+                {content}
+              </Link>
+            );
           }
 
           return (

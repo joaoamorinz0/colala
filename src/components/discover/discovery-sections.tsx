@@ -1,9 +1,12 @@
 "use client";
 
 import { useMemo } from "react";
-import { BedDouble, Flame, MapPin, Star } from "lucide-react";
+import { BedDouble, Flame, MapPin } from "lucide-react";
 import { HorizontalCard, PlacesCarouselSection } from "@/components/place";
 import { HomeEventsSection } from "@/components/events/home-events-section";
+import { CuratorsSection } from "@/components/discover/curators-section";
+import { HappeningNowSection } from "@/components/discover/happening-now-section";
+import { HighlightsSection } from "@/components/discover/highlights-section";
 import { LIST_STACK, SECTION_GAP } from "@/constants/design";
 import { calculateDistanceKm, type Coordinates } from "@/lib/distance";
 import type { Category } from "@/types/category";
@@ -126,13 +129,11 @@ export function DiscoverySections({
 
   return (
     <>
-      <PlacesCarouselSection
-        title="Destaques"
-        icon={<Star className="text-primary size-5" />}
-        places={featuredPlaces}
-        isLoading={isLoading}
-        emptyMessage="Nenhum destaque disponível no momento."
-      />
+      <HappeningNowSection />
+
+      <CuratorsSection />
+
+      <HighlightsSection places={featuredPlaces} isLoading={isLoading} />
 
       <HomeEventsSection />
 

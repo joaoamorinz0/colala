@@ -37,6 +37,7 @@ const PLAN_COLUMNS = `
 export async function fetchPlans(
   client: SupabaseBrowserClient,
   status: PlanStatus,
+  currentUserId: string,
 ): Promise<Plan[]> {
   const { data, error } = await client
     .from("plans")
@@ -72,7 +73,7 @@ export async function fetchPlans(
   return plans.map((plan) => ({
     ...plan,
     participantNames: (participants ?? [])
-      .filter((row) => row.plan_id === plan.id)
+      .filter((row) => row.plan_id === plan.id && row.user_id !== currentUserId)
       .map((row) => nameById.get(row.user_id as string)?.split(" ")[0] ?? "")
       .filter(Boolean),
   }));
@@ -139,6 +140,25 @@ export async function addEventPlan(
   const { data, error } = await client
     .from("plans")
     .insert([{ user_id: userId, event_id: eventId, status: "marcado" }])
+    .select("id")
+    .single();
+  if (error) throw error;
+  return data.id as string;
+}
+
+/**
+ * "Quero ir" de evento vindo da curadoria (botão nos destaques/agenda):
+ * diferente de addEventPlan, entra em "Quero ir" em vez de "Marcados"
+ * direto, pois é um interesse, não um compromisso com data batida.
+ */
+export async function addEventWantToGo(
+  client: SupabaseBrowserClient,
+  userId: string,
+  eventId: string,
+): Promise<string> {
+  const { data, error } = await client
+    .from("plans")
+    .insert([{ user_id: userId, event_id: eventId, status: "quero_ir" }])
     .select("id")
     .single();
   if (error) throw error;
@@ -245,7 +265,9 @@ export async function joinPlanByInvite(
   client: SupabaseBrowserClient,
   token: string,
 ): Promise<string> {
-  const { data, error } = await client.rpc("join_plan_by_invite", { p_token: token });
+  const { data, error } = await client.rpc("join_plan_by_invite", {
+    p_token: token,
+  });
   if (error) throw error;
   return data as string;
 }
