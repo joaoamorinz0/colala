@@ -71,6 +71,7 @@ import { BadgeCelebration } from "@/components/curators/badge-celebration";
 import { UnfollowSheet } from "@/components/curators/unfollow-sheet";
 import { EditorialCover } from "@/components/curators/editorial-cover";
 import { ExpandableText } from "@/components/curators/expandable-text";
+import { formatRelativeTime } from "@/lib/format-relative-time";
 import {
   StoryViewer,
   type StoryItem,
@@ -1364,13 +1365,11 @@ function DiaryPostCard({
   return (
     <div
       id={`post-${post.id}`}
-      className="space-y-3 rounded-[20px] bg-white p-4"
+      className="flex flex-col rounded-[20px] bg-white p-5"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-start justify-between gap-2">
         <p className="text-xs font-medium text-[#6B625B]">
-          {post.published_at
-            ? new Date(post.published_at).toLocaleDateString("pt-BR")
-            : ""}
+          {post.published_at ? formatRelativeTime(post.published_at) : ""}
         </p>
         <div className="flex items-center gap-2">
           {pinned && (
@@ -1380,7 +1379,7 @@ function DiaryPostCard({
           )}
           {canManage && (
             <ItemActionsMenu
-              buttonClassName="bg-[#F6F2EC] shadow-none"
+              buttonClassName="size-11 bg-[#F6F2EC] shadow-none"
               onEdit={onEdit}
               onDelete={() => onDelete?.()}
             />
@@ -1388,7 +1387,7 @@ function DiaryPostCard({
         </div>
       </div>
       <h3
-        className="text-[18px] font-bold text-[#241F1C]"
+        className="mt-2 text-[20px] font-bold text-[#241F1C]"
         style={{ fontFamily: editorialFontFamily }}
       >
         {post.title}
@@ -1398,24 +1397,24 @@ function DiaryPostCard({
         <img
           src={post.image_url}
           alt={post.title}
-          className="w-full rounded-[14px] object-cover"
+          className="mt-3 aspect-[4/5] w-full rounded-2xl object-cover"
         />
       ) : (
         <EditorialCover
           color={reactionColor}
           title={post.title}
           editorialFontFamily={editorialFontFamily}
-          className="h-40 rounded-[14px]"
+          className="mt-3 aspect-[4/5] rounded-2xl"
           showText={false}
         />
       )}
       {post.body && (
         <ExpandableText
           text={post.body}
-          className="text-sm leading-relaxed text-[#241F1C]"
+          className="mt-3 text-[15px] leading-relaxed text-[#3B342F]"
         />
       )}
-      <div className="flex [scrollbar-width:none] gap-2 overflow-x-auto [&::-webkit-scrollbar]:hidden">
+      <div className="mt-4 flex [scrollbar-width:none] gap-2 overflow-x-auto [&::-webkit-scrollbar]:hidden">
         <PostReactionPill
           postId={post.id}
           kind="amei"
