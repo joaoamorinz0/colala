@@ -56,6 +56,7 @@ import { AddHighlightSheet } from "@/components/curators/add-highlight-sheet";
 import { EditProfileSheet } from "@/components/curators/edit-profile-sheet";
 import { BadgeCelebration } from "@/components/curators/badge-celebration";
 import { UnfollowSheet } from "@/components/curators/unfollow-sheet";
+import { EditorialCover } from "@/components/curators/editorial-cover";
 import { useToast } from "@/components/ui/toast";
 
 /** Fundo de capa gerado quando a curadoria não tem `cover_image` própria:
@@ -608,7 +609,12 @@ export function CuratorPageClient({
             {filteredEvents.length > 0 ? (
               <div className="space-y-2.5">
                 {filteredEvents.map((event) => (
-                  <AgendaEventCard key={event.id} event={event} />
+                  <AgendaEventCard
+                    key={event.id}
+                    event={event}
+                    curatorColor={curatorColor}
+                    editorialFontFamily={editorialFontFamily}
+                  />
                 ))}
               </div>
             ) : (
@@ -784,7 +790,15 @@ function UpdatesSection({
   );
 }
 
-function AgendaEventCard({ event }: { event: Event }) {
+function AgendaEventCard({
+  event,
+  curatorColor,
+  editorialFontFamily,
+}: {
+  event: Event;
+  curatorColor: string;
+  editorialFontFamily: string;
+}) {
   const { client, user } = useSupabase();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -818,6 +832,23 @@ function AgendaEventCard({ event }: { event: Event }) {
         <span className="text-[10px] font-semibold text-[#6B625B]">
           {month}
         </span>
+      </div>
+      <div className="size-14 shrink-0 overflow-hidden rounded-[12px]">
+        {event.cover_image ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={event.cover_image}
+            alt={event.name}
+            className="size-full object-cover"
+          />
+        ) : (
+          <EditorialCover
+            color={curatorColor}
+            title={event.name}
+            editorialFontFamily={editorialFontFamily}
+            className="p-1.5"
+          />
+        )}
       </div>
       <Link
         href={`/experiencias/${event.id}` as never}

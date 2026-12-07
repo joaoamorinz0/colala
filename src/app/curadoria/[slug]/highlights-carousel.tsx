@@ -15,6 +15,7 @@ import { useSupabase } from "@/providers/supabase-provider";
 import { getEventPriceLabel } from "@/lib/event-format";
 import { formatDayMonth } from "@/lib/event-format";
 import { getAccessibleBrandColor } from "@/lib/color-contrast";
+import { EditorialCover } from "@/components/curators/editorial-cover";
 import type { Event } from "@/types/event";
 
 export type HighlightsCarouselProps = {
@@ -128,9 +129,11 @@ function HighlightCard({
             className="size-full object-cover"
           />
         ) : (
-          <div
+          <EditorialCover
+            color={curatorColor}
+            title={title ?? ""}
+            showText={false}
             className="size-full"
-            style={{ backgroundColor: `${curatorColor}1f` }}
           />
         )}
 
