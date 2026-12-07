@@ -3,7 +3,12 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   ArrowLeft,
   Bookmark,
@@ -31,7 +36,7 @@ import type { Collaborator } from "@/types/collaborator";
 import type { CuratorHighlight } from "@/types/curator-highlight";
 import type { Event } from "@/types/event";
 import {
-  fetchCuratorPosts,
+  fetchCuratorPostsPage,
   fetchCuratorPublicStats,
   fetchCuratorUpdates,
   fetchIsFollowingCurator,
@@ -57,6 +62,11 @@ import { EditProfileSheet } from "@/components/curators/edit-profile-sheet";
 import { BadgeCelebration } from "@/components/curators/badge-celebration";
 import { UnfollowSheet } from "@/components/curators/unfollow-sheet";
 import { EditorialCover } from "@/components/curators/editorial-cover";
+import { ExpandableText } from "@/components/curators/expandable-text";
+import {
+  StoryViewer,
+  type StoryItem,
+} from "@/components/curators/story-viewer";
 import { useToast } from "@/components/ui/toast";
 
 /** Fundo de capa gerado quando a curadoria não tem `cover_image` própria:
@@ -147,7 +157,8 @@ export function CuratorPageClient({
   const queryClient = useQueryClient();
   const toast = useToast();
   const [shareFeedback, setShareFeedback] = useState(false);
-  const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
+  const [storyIndex, setStoryIndex] = useState<number | null>(null);
+  const storyTriggerRef = useRef<HTMLElement | null>(null);
   const [agendaFilter, setAgendaFilter] = useState<
     "semana" | "proximas" | "gratis"
   >("proximas");
@@ -266,20 +277,90 @@ export function CuratorPageClient({
 
   const updatesQuery = useQuery({
     queryKey: ["curator-updates", curator.id],
-    queryFn: () => fetchCuratorUpdates(curator.id),
+    queryFn: () => fetchCuratorUpdates(curator.id, 30),
   });
 
-  const postsQuery = useQuery({
+  // Não vistas primeiro (mais antiga -> mais nova); vistas depois (mais nova -> mais antiga).
+  const sortedUpdates = [...(updatesQuery.data ?? [])].sort((a, b) => {
+    if (a.is_new !== b.is_new) return a.is_new ? -1 : 1;
+    const at = new Date(a.created_at).getTime();
+    const bt = new Date(b.created_at).getTime();
+    return a.is_new ? at - bt : bt - at;
+  });
+
+  const DIARY_PAGE_SIZE = 10;
+
+  const featuredPostsQuery = useQuery({
+    queryKey: ["curator-posts-featured", curator.id],
+    queryFn: () =>
+      fetchCuratorPostsPage(curator.id, {
+        from: 0,
+        to: 19,
+        featuredOnly: true,
+      }),
+  });
+
+  const postsQuery = useInfiniteQuery({
     queryKey: ["curator-posts", curator.id],
-    queryFn: () => fetchCuratorPosts(curator.id),
+    queryFn: ({ pageParam }) =>
+      fetchCuratorPostsPage(curator.id, {
+        from: pageParam * DIARY_PAGE_SIZE,
+        to: pageParam * DIARY_PAGE_SIZE + DIARY_PAGE_SIZE - 1,
+        featuredOnly: false,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, allPages) =>
+      lastPage.length < DIARY_PAGE_SIZE ? undefined : allPages.length,
   });
 
-  const postIds = (postsQuery.data ?? []).map((post) => post.id);
+  const diaryPosts = [
+    ...(featuredPostsQuery.data ?? []),
+    ...(postsQuery.data?.pages.flat() ?? []),
+  ];
+  const postIds = diaryPosts.map((post) => post.id);
   const reactionsQuery = useQuery({
     queryKey: ["curator-post-reactions", postIds],
     queryFn: () => fetchPostReactionCounts(postIds),
     enabled: postIds.length > 0,
   });
+
+  const storyItems: StoryItem[] = sortedUpdates.map((update) => ({
+    id: update.item_id,
+    kind: update.kind,
+    title: update.title,
+    image: update.image_url,
+    createdAt: update.created_at,
+    post:
+      update.kind === "post"
+        ? (diaryPosts.find((p) => p.id === update.item_id) ?? {
+            id: update.item_id,
+            collaborator_id: curator.id,
+            title: update.title ?? "",
+            body: null,
+            image_url: update.image_url,
+            is_featured: null,
+            status: "published",
+            published_at: update.created_at,
+          })
+        : undefined,
+    event:
+      update.kind === "event"
+        ? initialEvents.find((e) => e.id === update.item_id)
+        : undefined,
+    highlight:
+      update.kind === "highlight"
+        ? initialHighlights.find((h) => h.id === update.item_id)
+        : undefined,
+  }));
+
+  function closeStoryViewer() {
+    setStoryIndex(null);
+    markCuratorSeen(curator.id);
+    queryClient.invalidateQueries({
+      queryKey: ["curator-updates", curator.id],
+    });
+    storyTriggerRef.current?.focus();
+  }
 
   async function handleShare() {
     const url = typeof window !== "undefined" ? window.location.href : "";
@@ -560,9 +641,13 @@ export function CuratorPageClient({
 
           {/* 5. Novidades */}
           <UpdatesSection
-            updates={updatesQuery.data ?? []}
+            updates={sortedUpdates}
             isLoading={updatesQuery.isLoading}
             curatorColor={curatorColor}
+            onOpen={(index, trigger) => {
+              storyTriggerRef.current = trigger;
+              setStoryIndex(index);
+            }}
           />
 
           {/* 6. Pra esse fim de semana */}
@@ -628,14 +713,16 @@ export function CuratorPageClient({
 
           {/* 8. Diário */}
           <DiarySection
-            posts={postsQuery.data ?? []}
+            featuredPosts={featuredPostsQuery.data ?? []}
+            posts={postsQuery.data?.pages.flat() ?? []}
             reactions={reactionsQuery.data ?? []}
             editorialFontFamily={editorialFontFamily}
-            expandedPostId={expandedPostId}
-            setExpandedPostId={setExpandedPostId}
             redirectTo={redirectTo}
             canManage={canManage}
             reactionColor={reactionColor}
+            hasNextPage={Boolean(postsQuery.hasNextPage)}
+            isFetchingNextPage={postsQuery.isFetchingNextPage}
+            fetchNextPage={() => postsQuery.fetchNextPage()}
           />
 
           {/* 9. Sobre */}
@@ -691,6 +778,19 @@ export function CuratorPageClient({
       )}
 
       <Navbar />
+
+      {storyIndex !== null && (
+        <StoryViewer
+          items={storyItems}
+          startIndex={storyIndex}
+          curatorName={displayName}
+          curatorAvatar={avatar}
+          curatorColor={curatorColor}
+          editorialFontFamily={editorialFontFamily}
+          redirectTo={redirectTo}
+          onClose={closeStoryViewer}
+        />
+      )}
     </div>
   );
 }
@@ -709,6 +809,7 @@ function UpdatesSection({
   updates,
   isLoading,
   curatorColor,
+  onOpen,
 }: {
   updates: Array<{
     kind: "post" | "event" | "highlight";
@@ -719,6 +820,7 @@ function UpdatesSection({
   }>;
   isLoading: boolean;
   curatorColor: string;
+  onOpen: (index: number, trigger: HTMLElement) => void;
 }) {
   if (isLoading) return null;
   if (updates.length === 0) return null;
@@ -735,19 +837,18 @@ function UpdatesSection({
         </p>
       )}
       <div className="-mx-page-x px-page-x flex snap-x gap-3 overflow-x-auto pb-1">
-        {updates.map((update) => {
-          const href =
-            update.kind === "event"
-              ? `/experiencias/${update.item_id}`
-              : update.kind === "highlight"
-                ? `#highlight-${update.item_id}`
-                : undefined;
+        {updates.map((update, index) => {
           const truncatedTitle =
             update.title && update.title.length > 10
               ? `${update.title.slice(0, 10)}…`
               : update.title;
-          const content = (
-            <div className="flex w-16 shrink-0 snap-start flex-col items-center gap-1 text-center">
+          return (
+            <button
+              key={update.item_id}
+              type="button"
+              onClick={(e) => onOpen(index, e.currentTarget)}
+              className="flex w-16 shrink-0 snap-start flex-col items-center gap-1 text-center focus-visible:ring-2 focus-visible:ring-[#241F1C] focus-visible:outline-none"
+            >
               <div
                 className="flex size-16 items-center justify-center overflow-hidden rounded-full border-2 bg-white"
                 style={{
@@ -774,16 +875,8 @@ function UpdatesSection({
               <span className="w-full text-[10px] text-[#6B625B]">
                 {truncatedTitle}
               </span>
-            </div>
+            </button>
           );
-          if (href) {
-            return (
-              <Link key={update.item_id} href={href as never}>
-                {content}
-              </Link>
-            );
-          }
-          return <div key={update.item_id}>{content}</div>;
         })}
       </div>
     </section>
@@ -877,12 +970,6 @@ function AgendaEventCard({
       </button>
     </div>
   );
-}
-
-function estimateReadMinutes(body: string | null): number {
-  if (!body) return 1;
-  const words = body.trim().split(/\s+/).filter(Boolean).length;
-  return Math.max(1, Math.round(words / 200));
 }
 
 const reactionIcons = {
@@ -987,15 +1074,18 @@ function PostReactionPill({
 }
 
 function DiarySection({
+  featuredPosts,
   posts,
   reactions,
   editorialFontFamily,
-  expandedPostId,
-  setExpandedPostId,
   redirectTo,
   canManage,
   reactionColor,
+  hasNextPage,
+  isFetchingNextPage,
+  fetchNextPage,
 }: {
+  featuredPosts: CuratorPost[];
   posts: CuratorPost[];
   reactions: Array<{
     post_id: string;
@@ -1005,13 +1095,32 @@ function DiarySection({
     mine: string[];
   }>;
   editorialFontFamily: string;
-  expandedPostId: string | null;
-  setExpandedPostId: (id: string | null) => void;
   redirectTo: string;
   canManage: boolean;
   reactionColor: string;
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  fetchNextPage: () => void;
 }) {
-  if (posts.length === 0) {
+  const sentinelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !hasNextPage) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[0]?.isIntersecting) fetchNextPage();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasNextPage, fetchNextPage]);
+
+  const featuredIds = new Set(featuredPosts.map((p) => p.id));
+  const allPosts = [
+    ...featuredPosts,
+    ...posts.filter((p) => !featuredIds.has(p.id)),
+  ];
+
+  if (allPosts.length === 0) {
     if (!canManage) return null;
     return (
       <section className={SECTION_GAP}>
@@ -1026,7 +1135,6 @@ function DiarySection({
       </section>
     );
   }
-  const [featured, ...rest] = posts;
   const reactionByPost = new Map(reactions.map((r) => [r.post_id, r]));
 
   return (
@@ -1035,96 +1143,95 @@ function DiarySection({
         Diário
       </h2>
 
-      <FeaturedPostCard
-        post={featured}
-        reaction={reactionByPost.get(featured.id)}
-        editorialFontFamily={editorialFontFamily}
-        expanded={expandedPostId === featured.id}
-        onToggleExpand={() =>
-          setExpandedPostId(expandedPostId === featured.id ? null : featured.id)
-        }
-        redirectTo={redirectTo}
-        reactionColor={reactionColor}
-      />
+      <div className="space-y-2">
+        {allPosts.map((post) => (
+          <DiaryPostCard
+            key={post.id}
+            post={post}
+            pinned={featuredIds.has(post.id)}
+            reaction={reactionByPost.get(post.id)}
+            editorialFontFamily={editorialFontFamily}
+            redirectTo={redirectTo}
+            reactionColor={reactionColor}
+          />
+        ))}
+      </div>
 
-      {rest.length > 0 && (
-        <div className="space-y-2">
-          {rest.map((post) => (
-            <div key={post.id} className="rounded-[18px] bg-white p-3.5">
-              <p className="text-sm font-semibold text-[#241F1C]">
-                {post.title}
-              </p>
-              <p className="mt-0.5 text-xs text-[#6B625B]">
-                {post.published_at
-                  ? new Date(post.published_at).toLocaleDateString("pt-BR")
-                  : ""}
-              </p>
-            </div>
-          ))}
+      {hasNextPage && (
+        <div ref={sentinelRef} className="h-1">
+          {isFetchingNextPage && (
+            <p className="text-center text-xs text-[#6B625B]">
+              Carregando mais...
+            </p>
+          )}
         </div>
       )}
     </section>
   );
 }
 
-function FeaturedPostCard({
+function DiaryPostCard({
   post,
+  pinned,
   reaction,
   editorialFontFamily,
-  expanded,
-  onToggleExpand,
   redirectTo,
   reactionColor,
 }: {
   post: CuratorPost;
+  pinned: boolean;
   reaction:
     { amei: number; quero_ir: number; fui: number; mine: string[] } | undefined;
   editorialFontFamily: string;
-  expanded: boolean;
-  onToggleExpand: () => void;
   redirectTo: string;
   reactionColor: string;
 }) {
-  const minutes = estimateReadMinutes(post.body);
   const mine = reaction?.mine ?? [];
 
   return (
-    <div className="space-y-3 rounded-[20px] bg-white p-4">
-      <p className="text-xs font-medium text-[#6B625B]">
-        ontem · {minutes} min de leitura
-      </p>
+    <div
+      id={`post-${post.id}`}
+      className="space-y-3 rounded-[20px] bg-white p-4"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-medium text-[#6B625B]">
+          {post.published_at
+            ? new Date(post.published_at).toLocaleDateString("pt-BR")
+            : ""}
+        </p>
+        {pinned && (
+          <span className="rounded-full bg-[#F4EDE8] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[#6B625B] uppercase">
+            Fixado
+          </span>
+        )}
+      </div>
       <h3
-        className="text-[22px] font-bold text-[#241F1C]"
+        className="text-[18px] font-bold text-[#241F1C]"
         style={{ fontFamily: editorialFontFamily }}
       >
         {post.title}
       </h3>
-      {post.image_url && (
+      {post.image_url ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={post.image_url}
           alt={post.title}
           className="w-full rounded-[14px] object-cover"
         />
+      ) : (
+        <EditorialCover
+          color={reactionColor}
+          title={post.title}
+          editorialFontFamily={editorialFontFamily}
+          className="h-40 rounded-[14px]"
+          showText={false}
+        />
       )}
       {post.body && (
-        <p
-          className={cn(
-            "text-sm leading-relaxed text-[#241F1C]",
-            !expanded && "line-clamp-4",
-          )}
-        >
-          {post.body}
-        </p>
-      )}
-      {post.body && (
-        <button
-          type="button"
-          onClick={onToggleExpand}
-          className="text-xs font-semibold text-[#B4482C]"
-        >
-          {expanded ? "ler menos" : "ler mais"}
-        </button>
+        <ExpandableText
+          text={post.body}
+          className="text-sm leading-relaxed text-[#241F1C]"
+        />
       )}
       <div className="flex gap-2">
         <PostReactionPill

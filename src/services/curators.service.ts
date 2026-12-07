@@ -424,6 +424,35 @@ export async function fetchCuratorPosts(
   return (data ?? []) as unknown as CuratorPost[];
 }
 
+/** Página de posts publicados do diário, paginada por range (mais recentes primeiro). */
+export async function fetchCuratorPostsPage(
+  collaboratorId: string,
+  {
+    from,
+    to,
+    featuredOnly = false,
+  }: { from: number; to: number; featuredOnly?: boolean },
+): Promise<CuratorPost[]> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from(CURATOR_POSTS_TABLE)
+    .select(
+      "id, collaborator_id, title, body, image_url, is_featured, status, published_at",
+    )
+    .eq("collaborator_id", collaboratorId)
+    .eq("status", "published")
+    .eq("is_featured", featuredOnly)
+    .lte("published_at", new Date().toISOString())
+    .order("published_at", { ascending: false })
+    .range(from, to);
+  if (error) {
+    console.error("[curators] fetch posts page error:", error);
+    return [];
+  }
+  return (data ?? []) as unknown as CuratorPost[];
+}
+
 export type MyCuration = {
   collaborator_id: string;
   slug: string;
@@ -543,15 +572,54 @@ export async function fetchAllHighlights(
   return (data ?? []) as unknown as CuratorHighlight[];
 }
 
-/** Exclui um post do diário (RLS exige ser curadora/admin). */
+/**
+ * Extrai o caminho de storage (ex. `{collaboratorId}/arquivo.jpg`) de uma
+ * URL pública do Supabase Storage. Retorna null se a URL não for do bucket.
+ */
+export function extractStoragePathFromPublicUrl(
+  url: string | null | undefined,
+  bucket = "curators",
+): string | null {
+  if (!url) return null;
+  const marker = `/storage/v1/object/public/${bucket}/`;
+  const idx = url.indexOf(marker);
+  if (idx === -1) return null;
+  try {
+    return decodeURIComponent(url.slice(idx + marker.length));
+  } catch {
+    return null;
+  }
+}
+
+/** Remove uma imagem da curadoria do bucket, a partir da URL pública. Silencioso se não houver path. */
+export async function removeCuratorImage(
+  url: string | null | undefined,
+): Promise<void> {
+  const path = extractStoragePathFromPublicUrl(url);
+  if (!path) return;
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return;
+  const { error } = await supabase.storage.from("curators").remove([path]);
+  if (error) console.error("[curators] remove image error:", error);
+}
+
+/** Exclui um post do diário e sua imagem no bucket (RLS exige ser curadora/admin). */
 export async function deleteCuratorPost(postId: string): Promise<void> {
   const supabase = createSupabaseBrowserClient();
   if (!supabase) throw new Error("Supabase não configurado");
+  const { data: existing } = await supabase
+    .from(CURATOR_POSTS_TABLE)
+    .select("image_url")
+    .eq("id", postId)
+    .maybeSingle();
   const { error } = await supabase
     .from(CURATOR_POSTS_TABLE)
     .delete()
     .eq("id", postId);
   if (error) throw new Error(`Erro ao excluir post: ${error.message}`);
+  await removeCuratorImage(
+    (existing as { image_url: string | null } | null)?.image_url,
+  );
 }
 
 /** Exclui um destaque (RLS exige ser curadora/admin). */
