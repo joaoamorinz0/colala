@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui/toast";
 import { curatorPostSchema } from "@/lib/validators/curator";
 import {
   createCuratorPost,
+  removeCuratorImage,
   updateCuratorPost,
   uploadCuratorImage,
   type CuratorPost,
@@ -63,6 +64,14 @@ export function AddPostSheet({
           image_url: finalImageUrl || null,
           is_featured: isFeatured,
         });
+        // Imagem trocada: remove a antiga do bucket só depois do update ter dado certo.
+        if (
+          image &&
+          initialData.image_url &&
+          initialData.image_url !== finalImageUrl
+        ) {
+          await removeCuratorImage(initialData.image_url);
+        }
       } else {
         await createCuratorPost({
           collaborator_id: collaboratorId,

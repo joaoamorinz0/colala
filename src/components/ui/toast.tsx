@@ -12,14 +12,21 @@ import { cn } from "@/lib/utils";
 
 type ToastType = "success" | "error" | "info";
 
+type ToastAction = { label: string; onClick: () => void };
+
 type Toast = {
   id: string;
   message: string;
   type: ToastType;
+  action?: ToastAction;
 };
 
 type ToastContextValue = {
-  show: (message: string, type?: ToastType) => void;
+  show: (
+    message: string,
+    type?: ToastType,
+    options?: { action?: ToastAction; durationMs?: number },
+  ) => void;
 };
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -38,10 +45,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const show = useCallback(
-    (message: string, type: ToastType = "info") => {
+    (
+      message: string,
+      type: ToastType = "info",
+      options?: { action?: ToastAction; durationMs?: number },
+    ) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      setToasts((prev) => [...prev, { id, message, type }]);
-      setTimeout(() => remove(id), 3500);
+      setToasts((prev) => [
+        ...prev,
+        { id, message, type, action: options?.action },
+      ]);
+      setTimeout(() => remove(id), options?.durationMs ?? 3500);
     },
     [remove],
   );
@@ -67,6 +81,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             )}
             {toast.type === "error" && <XCircle className="size-5 shrink-0" />}
             <span className="flex-1">{toast.message}</span>
+            {toast.action && (
+              <button
+                onClick={() => {
+                  toast.action?.onClick();
+                  remove(toast.id);
+                }}
+                className="shrink-0 underline"
+              >
+                {toast.action.label}
+              </button>
+            )}
             <button
               onClick={() => remove(toast.id)}
               className="shrink-0 opacity-70 hover:opacity-100"

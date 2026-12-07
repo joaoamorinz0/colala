@@ -1,14 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MoreVertical } from "lucide-react";
 import { Navbar } from "@/components/navigation/navbar";
 import { EmptyState } from "@/components/layout";
 import { APP_SHELL, PAGE_X, SECTION_GAP } from "@/constants/design";
 import { cn } from "@/lib/utils";
 import { useSupabase } from "@/providers/supabase-provider";
+import { useDeferredDelete } from "@/hooks/use-deferred-delete";
+import { ConfirmSheet } from "@/components/curators/item-actions-menu";
 import type { Collaborator } from "@/types/collaborator";
 import {
   deleteCuratorHighlight,
@@ -18,6 +20,7 @@ import {
   fetchCuratorPosts,
   fetchCuratorStreak,
   fetchCuratorWeeklyStats,
+  fetchEventInterestCounts,
   fetchUpcomingEventsByCurator,
   type CuratorActivityItem,
   type CuratorPost,
@@ -177,29 +180,84 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
     isHighlightVisibleUntil(h, sunday),
   );
 
-  const deletePostMutation = useMutation({
-    mutationFn: (postId: string) => deleteCuratorPost(postId),
-    onSuccess: () =>
-      queryClient.invalidateQueries({
-        queryKey: ["curator-painel-posts", curator.id],
-      }),
-  });
+  // Exclusão adiada (desfazer por 5s): item some da lista na hora, só
+  // é excluído de fato (e some do bucket, quando aplicável) depois.
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
+  const { schedule } = useDeferredDelete();
+  function hideItem(id: string) {
+    setHiddenIds((prev) => new Set(prev).add(id));
+  }
+  function restoreItem(id: string) {
+    setHiddenIds((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  }
 
-  const deleteHighlightMutation = useMutation({
-    mutationFn: (id: string) => deleteCuratorHighlight(id),
-    onSuccess: () =>
-      queryClient.invalidateQueries({
-        queryKey: ["curator-painel-highlights", curator.id],
-      }),
+  const eventIds = (eventsQuery.data ?? []).map((e) => e.id);
+  const eventInterestQuery = useQuery({
+    queryKey: ["painel-event-interest", eventIds],
+    queryFn: () => fetchEventInterestCounts(eventIds),
+    enabled: eventIds.length > 0,
   });
+  function wantToGoFor(eventId: string): number {
+    return (
+      (eventInterestQuery.data ?? []).find((r) => r.event_id === eventId)
+        ?.want_to_go ?? 0
+    );
+  }
 
-  const deleteEventMutation = useMutation({
-    mutationFn: (id: string) => deleteEvent(id),
-    onSuccess: () =>
-      queryClient.invalidateQueries({
-        queryKey: ["curator-painel-events", curator.id],
-      }),
-  });
+  function handleDeletePost(id: string) {
+    schedule(id, {
+      hide: () => hideItem(id),
+      restore: () => restoreItem(id),
+      deleteFn: async () => {
+        await deleteCuratorPost(id);
+        queryClient.invalidateQueries({
+          queryKey: ["curator-painel-posts", curator.id],
+        });
+        queryClient.invalidateQueries({
+          queryKey: ["curator-updates", curator.id],
+        });
+      },
+      message: "Publicação excluída",
+    });
+  }
+
+  function handleDeleteHighlight(id: string) {
+    schedule(id, {
+      hide: () => hideItem(id),
+      restore: () => restoreItem(id),
+      deleteFn: async () => {
+        await deleteCuratorHighlight(id);
+        queryClient.invalidateQueries({
+          queryKey: ["curator-painel-highlights", curator.id],
+        });
+        queryClient.invalidateQueries({
+          queryKey: ["curator-updates", curator.id],
+        });
+      },
+      message: "Destaque excluído",
+    });
+  }
+
+  function handleDeleteEvent(id: string) {
+    schedule(id, {
+      hide: () => hideItem(id),
+      restore: () => restoreItem(id),
+      deleteFn: async () => {
+        await deleteEvent(id);
+        queryClient.invalidateQueries({
+          queryKey: ["curator-painel-events", curator.id],
+        });
+        queryClient.invalidateQueries({
+          queryKey: ["curator-updates", curator.id],
+        });
+      },
+      message: "Evento excluído",
+    });
+  }
 
   const stats = weeklyStatsQuery.data;
   const peopleWent = stats?.people_went ?? 0;
@@ -433,12 +491,22 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
             isError={eventsQuery.isError}
             onRetry={() => eventsQuery.refetch()}
             emptyLabel="Nenhum evento criado ainda."
-            items={(eventsQuery.data ?? []).map((event) => ({
-              id: event.id,
-              title: event.name,
-              status: event.status === "published" ? "publicado" : "rascunho",
-            }))}
-            onDelete={(id) => deleteEventMutation.mutate(id)}
+            items={(eventsQuery.data ?? [])
+              .filter((event) => !hiddenIds.has(event.id))
+              .map((event) => {
+                const wantToGo = wantToGoFor(event.id);
+                return {
+                  id: event.id,
+                  title: event.name,
+                  status:
+                    event.status === "published" ? "publicado" : "rascunho",
+                  confirmMessage:
+                    wantToGo > 0
+                      ? `${wantToGo} pessoa${wantToGo === 1 ? "" : "s"} marcaram Quero ir. Excluir mesmo assim?`
+                      : undefined,
+                };
+              })}
+            onDelete={(id) => handleDeleteEvent(id)}
             onEdit={(id) => {
               const event = (eventsQuery.data ?? []).find((e) => e.id === id);
               if (event) {
@@ -460,12 +528,14 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
             isError={postsQuery.isError}
             onRetry={() => postsQuery.refetch()}
             emptyLabel="Nenhum post criado ainda."
-            items={(postsQuery.data ?? []).map((post) => ({
-              id: post.id,
-              title: post.title,
-              status: post.status === "published" ? "publicado" : "rascunho",
-            }))}
-            onDelete={(id) => deletePostMutation.mutate(id)}
+            items={(postsQuery.data ?? [])
+              .filter((post) => !hiddenIds.has(post.id))
+              .map((post) => ({
+                id: post.id,
+                title: post.title,
+                status: post.status === "published" ? "publicado" : "rascunho",
+              }))}
+            onDelete={(id) => handleDeletePost(id)}
             onEdit={(id) => {
               const post = (postsQuery.data ?? []).find((p) => p.id === id);
               if (post) {
@@ -487,19 +557,21 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
             isError={highlightsQuery.isError}
             onRetry={() => highlightsQuery.refetch()}
             emptyLabel="Nenhum destaque criado ainda."
-            items={(highlightsQuery.data ?? []).map((h) => ({
-              id: h.id,
-              title:
-                h.label ||
-                h.event?.name ||
-                h.place?.name ||
-                h.post?.title ||
-                "Destaque",
-              status: isHighlightVisibleUntil(h, new Date())
-                ? "visível"
-                : "oculto",
-            }))}
-            onDelete={(id) => deleteHighlightMutation.mutate(id)}
+            items={(highlightsQuery.data ?? [])
+              .filter((h) => !hiddenIds.has(h.id))
+              .map((h) => ({
+                id: h.id,
+                title:
+                  h.label ||
+                  h.event?.name ||
+                  h.place?.name ||
+                  h.post?.title ||
+                  "Destaque",
+                status: isHighlightVisibleUntil(h, new Date())
+                  ? "visível"
+                  : "oculto",
+              }))}
+            onDelete={(id) => handleDeleteHighlight(id)}
             onEdit={(id) => {
               const highlight = (highlightsQuery.data ?? []).find(
                 (h) => h.id === id,
@@ -599,7 +671,12 @@ function BlockError({
   );
 }
 
-type ContentItem = { id: string; title: string; status: string };
+type ContentItem = {
+  id: string;
+  title: string;
+  status: string;
+  confirmMessage?: string;
+};
 
 function ContentSubsection({
   title,
@@ -672,17 +749,8 @@ function ContentRow({
   onHighlight?: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
-
-  function handleDelete() {
-    setMenuOpen(false);
-    if (
-      window.confirm(
-        `Excluir "${item.title}"? Essa ação não pode ser desfeita.`,
-      )
-    ) {
-      onDelete();
-    }
-  }
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   return (
     <div className="flex items-center gap-3 rounded-[14px] bg-white p-3">
@@ -695,6 +763,7 @@ function ContentRow({
       <div className="relative">
         <button
           type="button"
+          ref={triggerRef}
           aria-label="Mais ações"
           onClick={() => setMenuOpen((v) => !v)}
           className="flex size-9 items-center justify-center rounded-full text-[#6B625B] hover:bg-[#F6F2EC]"
@@ -733,13 +802,29 @@ function ContentRow({
             </button>
             <button
               type="button"
-              onClick={handleDelete}
+              onClick={() => {
+                setMenuOpen(false);
+                setConfirmOpen(true);
+              }}
               className="block w-full px-3 py-2 text-left font-medium text-[#B4482C]"
             >
               Excluir
             </button>
           </div>
         )}
+        <ConfirmSheet
+          open={confirmOpen}
+          message={
+            item.confirmMessage ??
+            `Excluir "${item.title}"? Essa ação não pode ser desfeita.`
+          }
+          triggerRef={triggerRef}
+          onClose={() => setConfirmOpen(false)}
+          onConfirm={() => {
+            setConfirmOpen(false);
+            onDelete();
+          }}
+        />
       </div>
     </div>
   );
