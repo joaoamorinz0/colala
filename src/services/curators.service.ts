@@ -249,7 +249,8 @@ export async function fetchCuratorPublicStats(
 }
 
 export type CuratorUpdate = {
-  kind: "post" | "event" | "highlight";
+  // curator_updates agora só devolve posts do diário (kind="post").
+  kind: "post";
   item_id: string;
   title: string | null;
   image_url: string | null;
@@ -257,7 +258,7 @@ export type CuratorUpdate = {
   is_new: boolean;
 };
 
-/** Novidades (posts/eventos/destaques) com flag is_new para o usuário. */
+/** Novidades (publicações do diário) com flag is_new para o usuário. */
 export async function fetchCuratorUpdates(
   collaboratorId: string,
   limit = 12,

@@ -2,28 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { X, Bookmark, Check } from "lucide-react";
+import { X } from "lucide-react";
 import { EditorialCover } from "@/components/curators/editorial-cover";
-import { useSupabase } from "@/providers/supabase-provider";
-import { addEventWantToGo } from "@/services/plans.service";
 import { formatRelativeTime } from "@/lib/format-relative-time";
-import { getEventLocationLabel, getEventPriceLabel } from "@/lib/event-format";
-import { formatDayMonth } from "@/lib/event-format";
 import type { CuratorPost } from "@/services/curators.service";
-import type { CuratorHighlight } from "@/types/curator-highlight";
-import type { Event } from "@/types/event";
 
+// curator_updates agora só devolve kind="post" (publicações do diário).
 export type StoryItem = {
   id: string;
-  kind: "post" | "event" | "highlight";
+  kind: "post";
   title: string | null;
   image: string | null;
   createdAt: string;
   post?: CuratorPost;
-  event?: Event;
-  highlight?: CuratorHighlight;
 };
 
 const DURATION_MS = 5000;
@@ -35,7 +26,6 @@ type StoryViewerProps = {
   curatorAvatar: string | null;
   curatorColor: string;
   editorialFontFamily: string;
-  redirectTo: string;
   onClose: () => void;
 };
 
@@ -46,12 +36,8 @@ export function StoryViewer({
   curatorAvatar,
   curatorColor,
   editorialFontFamily,
-  redirectTo,
   onClose,
 }: StoryViewerProps) {
-  const router = useRouter();
-  const { client, user } = useSupabase();
-  const queryClient = useQueryClient();
   const [index, setIndex] = useState(startIndex);
   const [paused, setPaused] = useState(false);
   const dragStart = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -130,19 +116,6 @@ export function StoryViewer({
     }, 100);
   }
 
-  const wantMutation = useMutation({
-    mutationFn: async (eventId: string) => {
-      if (!client || !user) {
-        router.push(`/login?redirectTo=${encodeURIComponent(redirectTo)}`);
-        return;
-      }
-      await addEventWantToGo(client, user.id, eventId);
-    },
-    onSuccess: (_data, eventId) => {
-      queryClient.invalidateQueries({ queryKey: ["event-interest", eventId] });
-    },
-  });
-
   if (typeof document === "undefined" || !item) return null;
 
   return createPortal(
@@ -207,28 +180,12 @@ export function StoryViewer({
 
       {/* conteúdo */}
       <div className="relative flex-1 overflow-hidden">
-        {item.kind === "post" && item.post && (
+        {item.post && (
           <PostStoryContent
             post={item.post}
             curatorColor={curatorColor}
             editorialFontFamily={editorialFontFamily}
             onViewInDiary={() => handleViewInDiary(item.post!.id)}
-          />
-        )}
-        {item.kind === "event" && item.event && (
-          <EventStoryContent
-            event={item.event}
-            curatorColor={curatorColor}
-            editorialFontFamily={editorialFontFamily}
-            onWantToGo={() => wantMutation.mutate(item.event!.id)}
-            wantPending={wantMutation.isPending}
-          />
-        )}
-        {item.kind === "highlight" && item.highlight && (
-          <HighlightStoryContent
-            highlight={item.highlight}
-            curatorColor={curatorColor}
-            editorialFontFamily={editorialFontFamily}
           />
         )}
       </div>
@@ -292,113 +249,6 @@ function PostStoryContent({
           Ver no diário
         </button>
       </div>
-    </div>
-  );
-}
-
-function EventStoryContent({
-  event,
-  curatorColor,
-  editorialFontFamily,
-  onWantToGo,
-  wantPending,
-}: {
-  event: Event;
-  curatorColor: string;
-  editorialFontFamily: string;
-  onWantToGo: () => void;
-  wantPending: boolean;
-}) {
-  const { day, month } = formatDayMonth(event.start_date);
-  return (
-    <div className="flex size-full flex-col">
-      <div className="relative h-1/2 w-full shrink-0">
-        {event.cover_image ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={event.cover_image}
-            alt={event.name}
-            className="size-full object-cover"
-          />
-        ) : (
-          <EditorialCover
-            color={curatorColor}
-            title={event.name}
-            editorialFontFamily={editorialFontFamily}
-            showText={false}
-            className="size-full"
-          />
-        )}
-      </div>
-      <div className="flex-1 space-y-2 overflow-y-auto bg-[#F6F2EC] p-4">
-        <h3
-          className="text-xl font-bold text-[#241F1C]"
-          style={{ fontFamily: editorialFontFamily }}
-        >
-          {event.name}
-        </h3>
-        <p className="text-sm text-[#6B625B]">
-          {day} {month} · {getEventLocationLabel(event)} ·{" "}
-          {getEventPriceLabel(event)}
-        </p>
-        <div className="flex gap-2 pt-1">
-          <button
-            type="button"
-            onClick={onWantToGo}
-            disabled={wantPending}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-bold text-white disabled:opacity-70"
-            style={{ backgroundColor: curatorColor }}
-          >
-            <Bookmark className="size-4" />
-            Quero ir
-          </button>
-          <a
-            href={`/experiencias/${event.id}`}
-            className="inline-flex h-10 items-center rounded-full bg-white px-4 text-sm font-semibold text-[#241F1C]"
-          >
-            Ver evento
-          </a>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function HighlightStoryContent({
-  highlight,
-  curatorColor,
-  editorialFontFamily,
-}: {
-  highlight: CuratorHighlight;
-  curatorColor: string;
-  editorialFontFamily: string;
-}) {
-  const target =
-    highlight.event?.name ?? highlight.place?.name ?? highlight.post?.title;
-  return (
-    <div
-      className="flex size-full flex-col items-center justify-center gap-3 p-6 text-center"
-      style={{ backgroundColor: curatorColor }}
-    >
-      {highlight.label && (
-        <p className="text-xs font-bold tracking-[0.15em] text-white/80 uppercase">
-          {highlight.label}
-        </p>
-      )}
-      {highlight.note && (
-        <p
-          className="text-xl leading-relaxed text-white italic"
-          style={{ fontFamily: editorialFontFamily }}
-        >
-          &ldquo;{highlight.note}&rdquo;
-        </p>
-      )}
-      {target && (
-        <p className="flex items-center gap-1.5 text-sm font-semibold text-white/90">
-          <Check className="size-4" />
-          {target}
-        </p>
-      )}
     </div>
   );
 }

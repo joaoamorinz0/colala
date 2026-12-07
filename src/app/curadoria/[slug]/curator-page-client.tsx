@@ -414,37 +414,23 @@ export function CuratorPageClient({
     enabled: postIds.length > 0,
   });
 
+  // curator_updates now only returns kind="post" (diary publications).
   const storyItems: StoryItem[] = sortedUpdates.map((update) => ({
     id: update.item_id,
-    kind: update.kind,
+    kind: "post",
     title: update.title,
     image: update.image_url,
     createdAt: update.created_at,
-    post:
-      update.kind === "post"
-        ? (diaryPosts.find((p) => p.id === update.item_id) ?? {
-            id: update.item_id,
-            collaborator_id: curator.id,
-            title: update.title ?? "",
-            body: null,
-            image_url: update.image_url,
-            is_featured: null,
-            status: "published",
-            published_at: update.created_at,
-          })
-        : undefined,
-    event:
-      update.kind === "event"
-        ? (eventsQuery.data ?? initialEvents).find(
-            (e) => e.id === update.item_id,
-          )
-        : undefined,
-    highlight:
-      update.kind === "highlight"
-        ? (highlightsQuery.data ?? initialHighlights).find(
-            (h) => h.id === update.item_id,
-          )
-        : undefined,
+    post: diaryPosts.find((p) => p.id === update.item_id) ?? {
+      id: update.item_id,
+      collaborator_id: curator.id,
+      title: update.title ?? "",
+      body: null,
+      image_url: update.image_url,
+      is_featured: null,
+      status: "published",
+      published_at: update.created_at,
+    },
   }));
 
   function closeStoryViewer() {
@@ -928,7 +914,6 @@ export function CuratorPageClient({
           curatorAvatar={avatar}
           curatorColor={curatorColor}
           editorialFontFamily={editorialFontFamily}
-          redirectTo={redirectTo}
           onClose={closeStoryViewer}
         />
       )}
@@ -953,7 +938,7 @@ function UpdatesSection({
   onOpen,
 }: {
   updates: Array<{
-    kind: "post" | "event" | "highlight";
+    kind: "post";
     item_id: string;
     title: string | null;
     image_url: string | null;
@@ -1004,12 +989,11 @@ function UpdatesSection({
                     className="size-full object-cover"
                   />
                 ) : (
-                  <span className="text-[10px] text-[#6B625B]">
-                    {update.kind === "post"
-                      ? "Post"
-                      : update.kind === "event"
-                        ? "Evento"
-                        : "Destaque"}
+                  <span
+                    className="flex size-full items-center justify-center text-lg font-extrabold text-white"
+                    style={{ backgroundColor: curatorColor }}
+                  >
+                    {update.title?.trim()?.[0]?.toUpperCase() ?? "?"}
                   </span>
                 )}
               </div>
