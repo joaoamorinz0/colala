@@ -575,6 +575,103 @@ export async function deleteCuratorHighlight(
   if (error) throw new Error(`Erro ao excluir destaque: ${error.message}`);
 }
 
+export type CuratorPostInput = {
+  collaborator_id: string;
+  title: string;
+  body: string;
+  image_url: string | null;
+  is_featured: boolean;
+};
+
+/** Cria um post do diário (RLS exige ser curadora/admin). Sempre publicado. */
+export async function createCuratorPost(
+  payload: CuratorPostInput,
+): Promise<void> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) throw new Error("Supabase não configurado");
+  const { error } = await supabase
+    .from(CURATOR_POSTS_TABLE)
+    .insert([{ ...payload, status: "published" }]);
+  if (error) throw new Error(`Erro ao publicar post: ${error.message}`);
+}
+
+/** Atualiza um post do diário (RLS exige ser curadora/admin). */
+export async function updateCuratorPost(
+  postId: string,
+  payload: Partial<Omit<CuratorPostInput, "collaborator_id">>,
+): Promise<void> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) throw new Error("Supabase não configurado");
+  const { error } = await supabase
+    .from(CURATOR_POSTS_TABLE)
+    .update(payload)
+    .eq("id", postId);
+  if (error) throw new Error(`Erro ao atualizar post: ${error.message}`);
+}
+
+export type CuratorHighlightInput = {
+  collaborator_id: string;
+  kind: "event" | "place" | "post" | "note";
+  event_id: string | null;
+  place_id: string | null;
+  post_id: string | null;
+  label: string | null;
+  note: string | null;
+  visible_from: string | null;
+  visible_until: string | null;
+};
+
+/** Cria um destaque (RLS exige ser curadora/admin; constraint garante 1 alvo por kind). */
+export async function createCuratorHighlight(
+  payload: CuratorHighlightInput,
+): Promise<void> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) throw new Error("Supabase não configurado");
+  const { error } = await supabase
+    .from(CURATOR_HIGHLIGHTS_TABLE)
+    .insert([payload]);
+  if (error) throw new Error(`Erro ao criar destaque: ${error.message}`);
+}
+
+/** Atualiza um destaque (RLS exige ser curadora/admin). */
+export async function updateCuratorHighlight(
+  highlightId: string,
+  payload: Partial<Omit<CuratorHighlightInput, "collaborator_id">>,
+): Promise<void> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) throw new Error("Supabase não configurado");
+  const { error } = await supabase
+    .from(CURATOR_HIGHLIGHTS_TABLE)
+    .update(payload)
+    .eq("id", highlightId);
+  if (error) throw new Error(`Erro ao atualizar destaque: ${error.message}`);
+}
+
+export type CollaboratorProfileInput = {
+  tagline: string | null;
+  about: string | null;
+  areas: string[];
+  cover_image: string | null;
+  avatar_url: string | null;
+  cor_primaria: string;
+  font_family: string | null;
+  layout_theme: "magazine" | "journal" | "guide";
+};
+
+/** Atualiza o perfil editorial da curadoria (RLS exige ser curadora/admin; slug/is_active ficam de fora). */
+export async function updateCollaboratorProfile(
+  collaboratorId: string,
+  payload: CollaboratorProfileInput,
+): Promise<void> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) throw new Error("Supabase não configurado");
+  const { error } = await supabase
+    .from(COLLABORATORS_TABLE)
+    .update(payload)
+    .eq("id", collaboratorId);
+  if (error) throw new Error(`Erro ao atualizar perfil: ${error.message}`);
+}
+
 export type CuratorContributor = { name: string | null };
 
 /** Membros colaboradores (role=contributor) para créditos no rodapé. */

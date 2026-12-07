@@ -49,6 +49,7 @@ import {
   type CuratorFabAction,
 } from "@/components/curators/curator-fab";
 import { AddEventSheet } from "@/components/curators/add-event-sheet";
+import { AddPostSheet } from "@/components/curators/add-post-sheet";
 
 type CuratorPageClientProps = {
   curator: Collaborator;
@@ -542,6 +543,11 @@ export function CuratorPageClient({
           <CuratorFab color={curatorColor} onSelect={setActiveSheet} />
           <AddEventSheet
             open={activeSheet === "event"}
+            onClose={() => setActiveSheet(null)}
+            collaboratorId={curator.id}
+          />
+          <AddPostSheet
+            open={activeSheet === "post"}
             onClose={() => setActiveSheet(null)}
             collaboratorId={curator.id}
           />

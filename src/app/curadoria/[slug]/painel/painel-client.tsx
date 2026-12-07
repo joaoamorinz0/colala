@@ -20,6 +20,7 @@ import {
   fetchCuratorWeeklyStats,
   fetchUpcomingEventsByCurator,
   type CuratorActivityItem,
+  type CuratorPost,
 } from "@/services/curators.service";
 import { deleteEvent } from "@/services/events.service";
 import {
@@ -27,6 +28,7 @@ import {
   type CuratorFabAction,
 } from "@/components/curators/curator-fab";
 import { AddEventSheet } from "@/components/curators/add-event-sheet";
+import { AddPostSheet } from "@/components/curators/add-post-sheet";
 import type { Event } from "@/types/event";
 
 type PainelClientProps = {
@@ -108,15 +110,18 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
 
   const [activeSheet, setActiveSheet] = useState<CuratorFabAction | null>(null);
   const [editingEvent, setEditingEvent] = useState<Event | null>(null);
+  const [editingPost, setEditingPost] = useState<CuratorPost | null>(null);
 
   function handleFabSelect(action: CuratorFabAction) {
     setEditingEvent(null);
+    setEditingPost(null);
     setActiveSheet(action);
   }
 
   function closeSheets() {
     setActiveSheet(null);
     setEditingEvent(null);
+    setEditingPost(null);
   }
 
   const weeklyStatsQuery = useQuery({
@@ -423,6 +428,13 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
               status: post.status === "published" ? "publicado" : "rascunho",
             }))}
             onDelete={(id) => deletePostMutation.mutate(id)}
+            onEdit={(id) => {
+              const post = (postsQuery.data ?? []).find((p) => p.id === id);
+              if (post) {
+                setEditingPost(post);
+                setActiveSheet("post");
+              }
+            }}
           />
 
           <ContentSubsection
@@ -455,6 +467,13 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
         onClose={closeSheets}
         collaboratorId={curator.id}
         initialData={editingEvent ?? undefined}
+      />
+
+      <AddPostSheet
+        open={activeSheet === "post"}
+        onClose={closeSheets}
+        collaboratorId={curator.id}
+        initialData={editingPost ?? undefined}
       />
 
       <Navbar />
