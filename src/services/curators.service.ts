@@ -432,6 +432,149 @@ export async function fetchCuratorPosts(
   return (data ?? []) as unknown as CuratorPost[];
 }
 
+export type MyCuration = {
+  collaborator_id: string;
+  slug: string;
+  role: string;
+};
+
+/** Curadorias que o usuário logado pode editar (owner/editor). */
+export async function fetchMyCurations(): Promise<MyCuration[]> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return [];
+  const { data, error } = await supabase.rpc("my_curations");
+  if (error) {
+    console.error("[curators] my_curations error:", error);
+    return [];
+  }
+  return (data ?? []) as MyCuration[];
+}
+
+export type CuratorWeeklyStats = {
+  page_views: number;
+  new_followers: number;
+  want_to_go: number;
+  people_went: number;
+  reactions: number;
+};
+
+/** Impacto da semana (visitas, seguidores, quero ir, foram, reações). Só curadora/admin. */
+export async function fetchCuratorWeeklyStats(
+  collaboratorId: string,
+): Promise<CuratorWeeklyStats | null> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .rpc("curator_weekly_stats", { p_collaborator_id: collaboratorId })
+    .maybeSingle();
+  if (error) {
+    console.error("[curators] curator_weekly_stats error:", error);
+    return null;
+  }
+  return (data as CuratorWeeklyStats | null) ?? null;
+}
+
+export type CuratorStreak = { weeks: number; active_this_week: boolean };
+
+/** Semanas seguidas ativas. Só curadora/admin. */
+export async function fetchCuratorStreak(
+  collaboratorId: string,
+): Promise<CuratorStreak | null> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .rpc("curator_streak", { p_collaborator_id: collaboratorId })
+    .maybeSingle();
+  if (error) {
+    console.error("[curators] curator_streak error:", error);
+    return null;
+  }
+  return (data as CuratorStreak | null) ?? null;
+}
+
+export type CuratorActivityItem = {
+  happened_at: string;
+  kind: string;
+  user_name: string | null;
+  avatar_url: string | null;
+  people: number;
+  item_title: string | null;
+};
+
+/** "Quem foi com você": atividade recente ligada à curadoria. Só curadora/admin. */
+export async function fetchCuratorActivity(
+  collaboratorId: string,
+  limit = 15,
+): Promise<CuratorActivityItem[]> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return [];
+  const { data, error } = await supabase.rpc("curator_activity", {
+    p_collaborator_id: collaboratorId,
+    p_limit: limit,
+  });
+  if (error) {
+    console.error("[curators] curator_activity error:", error);
+    return [];
+  }
+  return (data ?? []) as CuratorActivityItem[];
+}
+
+/** Todos os destaques da curadoria (visíveis ou não) — uso no painel. */
+export async function fetchAllHighlights(
+  collaboratorId: string,
+): Promise<CuratorHighlight[]> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from(CURATOR_HIGHLIGHTS_TABLE)
+    .select(
+      `
+      id,
+      collaborator_id,
+      kind,
+      label,
+      note,
+      sort_order,
+      visible_from,
+      visible_until,
+      event:events(id, name, cover_image),
+      place:places(id, name, cover_image),
+      post:curator_posts(id, title, image_url)
+    `,
+    )
+    .eq("collaborator_id", collaboratorId)
+    .order("sort_order", { ascending: true });
+  if (error) {
+    console.error("[curators] fetch all highlights error:", error);
+    return [];
+  }
+  return (data ?? []) as unknown as CuratorHighlight[];
+}
+
+/** Exclui um post do diário (RLS exige ser curadora/admin). */
+export async function deleteCuratorPost(postId: string): Promise<void> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) throw new Error("Supabase não configurado");
+  const { error } = await supabase
+    .from(CURATOR_POSTS_TABLE)
+    .delete()
+    .eq("id", postId);
+  if (error) throw new Error(`Erro ao excluir post: ${error.message}`);
+}
+
+/** Exclui um destaque (RLS exige ser curadora/admin). */
+export async function deleteCuratorHighlight(
+  highlightId: string,
+): Promise<void> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) throw new Error("Supabase não configurado");
+  const { error } = await supabase
+    .from(CURATOR_HIGHLIGHTS_TABLE)
+    .delete()
+    .eq("id", highlightId);
+  if (error) throw new Error(`Erro ao excluir destaque: ${error.message}`);
+}
+
 export type CuratorContributor = { name: string | null };
 
 /** Membros colaboradores (role=contributor) para créditos no rodapé. */
