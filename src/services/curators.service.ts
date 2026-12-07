@@ -1,4 +1,5 @@
 import { createSupabaseBrowserClient } from "@/lib/supabase";
+import { compressImage } from "@/lib/image-compress";
 import type { Collaborator } from "@/types/collaborator";
 import type { CuratorHighlight } from "@/types/curator-highlight";
 import type { Event } from "@/types/event";
@@ -356,43 +357,34 @@ export async function togglePostReaction(
   }
 }
 
-/** Segue/deixa de seguir uma curadoria. */
+/** Segue/deixa de seguir uma curadoria via RPC (`follow_curator`/`unfollow_curator`). */
 export async function toggleCuratorFollow(
-  client: SupabaseBrowserClient,
-  userId: string,
   collaboratorId: string,
   isFollowing: boolean,
 ): Promise<void> {
-  if (isFollowing) {
-    const { error } = await client
-      .from("curator_follows")
-      .delete()
-      .eq("curator_id", collaboratorId)
-      .eq("user_id", userId);
-    if (error) throw error;
-  } else {
-    const { error } = await client
-      .from("curator_follows")
-      .insert([{ curator_id: collaboratorId, user_id: userId }]);
-    if (error) throw error;
-  }
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) throw new Error("Supabase não configurado");
+  const { error } = isFollowing
+    ? await supabase.rpc("unfollow_curator", {
+        p_collaborator_id: collaboratorId,
+      })
+    : await supabase.rpc("follow_curator", {
+        p_collaborator_id: collaboratorId,
+      });
+  if (error) throw error;
 }
 
-/** Se o usuário logado já segue a curadoria. */
+/** Se o usuário logado já segue a curadoria (via RPC `is_following_curator`). */
 export async function fetchIsFollowingCurator(
   collaboratorId: string,
-  userId: string,
 ): Promise<boolean> {
   const supabase = createSupabaseBrowserClient();
   if (!supabase) return false;
-  const { data, error } = await supabase
-    .from("curator_follows")
-    .select("user_id")
-    .eq("curator_id", collaboratorId)
-    .eq("user_id", userId)
-    .maybeSingle();
+  const { data, error } = await supabase.rpc("is_following_curator", {
+    p_collaborator_id: collaboratorId,
+  });
   if (error) {
-    console.error("[curators] fetch is following error:", error);
+    console.error("[curators] is_following_curator error:", error);
     return false;
   }
   return Boolean(data);
@@ -711,22 +703,65 @@ export async function fetchCuratorsWithUpdates(): Promise<
   }));
 }
 
-export type CuratorContributor = { name: string | null };
+/**
+ * Comprime e envia uma imagem da curadoria para `curators/{collaboratorId}/...`.
+ * O primeiro segmento do caminho é sempre o UUID da curadoria (exigido pela
+ * policy de RLS do bucket). Nome sanitizado para `[a-z0-9-]`, sem upsert.
+ */
+export async function uploadCuratorImage(
+  collaboratorId: string,
+  file: File,
+  prefix?: string,
+): Promise<string> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) throw new Error("Supabase não configurado");
 
-/** Membros colaboradores (role=contributor) para créditos no rodapé. */
+  const compressed = await compressImage(file);
+  const ext = compressed.name.split(".").pop()?.toLowerCase() || "jpg";
+  const baseName = compressed.name
+    .replace(/\.[a-zA-Z0-9]+$/, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+  const safeName = baseName || "foto";
+  const fileName = `${collaboratorId}/${prefix ? `${prefix}-` : ""}${Date.now()}-${safeName}.${ext}`;
+
+  const { error, data } = await supabase.storage
+    .from("curators")
+    .upload(fileName, compressed, {
+      upsert: false,
+      contentType: compressed.type,
+    });
+  if (error) {
+    throw new Error(`Erro ao fazer upload da imagem: ${error.message}`);
+  }
+
+  const { data: publicUrl } = supabase.storage
+    .from("curators")
+    .getPublicUrl(data.path);
+  return publicUrl.publicUrl;
+}
+
+export type CuratorContributor = {
+  name: string | null;
+  username: string | null;
+  avatar_url: string | null;
+  label: string | null;
+};
+
+/** Créditos da curadoria (via RPC `curator_credits`) para o rodapé. */
 export async function fetchCuratorContributors(
   collaboratorId: string,
 ): Promise<CuratorContributor[]> {
   const supabase = createSupabaseBrowserClient();
   if (!supabase) return [];
-  const { data, error } = await supabase
-    .from("collaborator_members")
-    .select("name")
-    .eq("collaborator_id", collaboratorId)
-    .eq("role", "contributor");
+  const { data, error } = await supabase.rpc("curator_credits", {
+    p_collaborator_id: collaboratorId,
+  });
   if (error) {
-    // shortcut: tabela/coluna podem não existir em todo ambiente; falha silenciosa.
+    console.error("[curators] curator_credits error:", error);
     return [];
   }
-  return (data ?? []) as unknown as CuratorContributor[];
+  return (data ?? []) as CuratorContributor[];
 }

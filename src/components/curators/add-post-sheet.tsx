@@ -5,12 +5,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Upload, X } from "lucide-react";
 import { ResponsiveSheet } from "@/components/ui/responsive-sheet";
 import { useToast } from "@/components/ui/toast";
-import { createSupabaseBrowserClient } from "@/lib/supabase";
-import { uploadImage } from "@/services/admin.service";
 import { curatorPostSchema } from "@/lib/validators/curator";
 import {
   createCuratorPost,
   updateCuratorPost,
+  uploadCuratorImage,
   type CuratorPost,
 } from "@/services/curators.service";
 
@@ -44,14 +43,7 @@ export function AddPostSheet({
     mutationFn: async () => {
       let finalImageUrl = imageUrl;
       if (image) {
-        const client = createSupabaseBrowserClient();
-        if (!client) throw new Error("Supabase não configurado");
-        finalImageUrl = await uploadImage(
-          client,
-          image,
-          "curators",
-          collaboratorId,
-        );
+        finalImageUrl = await uploadCuratorImage(collaboratorId, image);
       }
 
       const parsed = curatorPostSchema.safeParse({

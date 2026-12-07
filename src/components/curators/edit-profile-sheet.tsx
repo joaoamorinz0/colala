@@ -5,11 +5,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Upload } from "lucide-react";
 import { ResponsiveSheet } from "@/components/ui/responsive-sheet";
 import { useToast } from "@/components/ui/toast";
-import { createSupabaseBrowserClient } from "@/lib/supabase";
-import { uploadImage } from "@/services/admin.service";
 import { FONT_OPTIONS } from "@/lib/font-catalog";
 import { curatorProfileSchema } from "@/lib/validators/curator";
-import { updateCollaboratorProfile } from "@/services/curators.service";
+import {
+  updateCollaboratorProfile,
+  uploadCuratorImage,
+} from "@/services/curators.service";
 import type { Collaborator } from "@/types/collaborator";
 
 type EditProfileSheetProps = {
@@ -52,26 +53,17 @@ export function EditProfileSheet({
 
   const mutation = useMutation({
     mutationFn: async () => {
-      const client = createSupabaseBrowserClient();
-      if (!client) throw new Error("Supabase não configurado");
-
       let finalCoverUrl = coverUrl;
       if (coverImage) {
-        finalCoverUrl = await uploadImage(
-          client,
-          coverImage,
-          "curators",
+        finalCoverUrl = await uploadCuratorImage(
           curator.id,
+          coverImage,
+          "cover",
         );
       }
       let finalAvatarUrl = avatarUrl;
       if (avatarImage) {
-        finalAvatarUrl = await uploadImage(
-          client,
-          avatarImage,
-          "curators",
-          curator.id,
-        );
+        finalAvatarUrl = await uploadCuratorImage(curator.id, avatarImage);
       }
 
       const areas = areasText
