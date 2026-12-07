@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   Bookmark,
   CalendarDays,
+  Check,
   Instagram,
   Share2,
   Sparkles,
@@ -59,37 +60,30 @@ type CuratorPageClientProps = {
   initialHighlights: CuratorHighlight[];
 };
 
-function toInstagramUrl(value: string | null | undefined): string | null {
+/** Normaliza qualquer formato de input em "@usuario". */
+function toInstagramHandle(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
   if (!trimmed) return null;
   const normalized = trimmed
-    .replace(/^@/, "")
     .replace(/^https?:\/\//i, "")
     .replace(/^www\./i, "")
-    .replace(/^instagram\.com\//i, "");
+    .replace(/^instagram\.com\//i, "")
+    .replace(/^@+/, "")
+    .replace(/\/+$/, "");
   if (!normalized) return null;
-  return `https://instagram.com/${normalized}`;
+  return `@${normalized}`;
 }
 
 function formatSinceDate(dateStr: string | undefined): string | null {
   if (!dateStr) return null;
   const date = new Date(dateStr);
   if (Number.isNaN(date.getTime())) return null;
-  const months = [
-    "jan",
-    "fev",
-    "mar",
-    "abr",
-    "mai",
-    "jun",
-    "jul",
-    "ago",
-    "set",
-    "out",
-    "nov",
-    "dez",
-  ];
-  return `${months[date.getMonth()]}/${date.getFullYear()}`;
+  const formatted = new Intl.DateTimeFormat("pt-BR", {
+    month: "short",
+    year: "numeric",
+  }).format(date);
+  // "set. de 2026" -> "set. 2026"
+  return formatted.replace(" de ", " ").replace(/\.?$/, ".");
 }
 
 function firstName(name: string): string {
@@ -98,6 +92,18 @@ function firstName(name: string): string {
 
 function withAlpha(hex: string, alpha: string): string {
   return `${hex}${alpha}`;
+}
+
+const pluralRules = new Intl.PluralRules("pt-BR");
+
+function pluralize(
+  count: number | undefined,
+  singular: string,
+  plural: string,
+): string {
+  const n = count ?? 0;
+  const form = pluralRules.select(n);
+  return `${n} ${form === "one" ? singular : plural}`;
 }
 
 export function CuratorPageClient({
@@ -115,6 +121,8 @@ export function CuratorPageClient({
   >("proximas");
   const { canManage } = useCuratorPermission(curator.id);
   const [activeSheet, setActiveSheet] = useState<CuratorFabAction | null>(null);
+  const [showUnfollowConfirm, setShowUnfollowConfirm] = useState(false);
+  const [followToast, setFollowToast] = useState<string | null>(null);
 
   const displayName = curator.name ?? curator.nome ?? "Curadoria";
   const cover = curator.cover_image || curator.avatar_url || curator.logo_url;
@@ -123,7 +131,7 @@ export function CuratorPageClient({
   const about = curator.about || curator.bio;
   const areas = curator.areas ?? [];
   const curatorColor = curator.cor_primaria || "#E07455";
-  const instagramUrl = toInstagramUrl(
+  const instagramHandle = toInstagramHandle(
     curator.instagram_url ?? curator.instagram ?? null,
   );
   const font = getFontOptionById(curator.font_family ?? undefined);
@@ -182,6 +190,12 @@ export function CuratorPageClient({
         ["curator-following", curator.id, user.id],
         !followingQuery.data,
       );
+      if (!followingQuery.data) {
+        setFollowToast(
+          `Você vai ver as novidades da ${firstName(displayName)} aqui e no Descobrir`,
+        );
+        setTimeout(() => setFollowToast(null), 3000);
+      }
     },
     onSettled: () => {
       queryClient.invalidateQueries({
@@ -254,14 +268,14 @@ export function CuratorPageClient({
     <div className={cn(APP_SHELL, "relative min-h-dvh bg-[#F6F2EC]")}>
       <GoogleFontLoader fonts={[curator.font_family ?? undefined]} />
 
-      <div className="pb-36">
+      <div className="pb-[calc(var(--spacing-navbar)+env(safe-area-inset-bottom)+1.5rem)]">
         {/* 1. Capa */}
         <section className="relative h-[300px] w-full overflow-hidden">
           {cover ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={cover}
-              alt={displayName}
+              alt={`Capa de ${displayName}`}
               className="size-full object-cover"
             />
           ) : (
@@ -270,14 +284,14 @@ export function CuratorPageClient({
               style={{ backgroundColor: curatorColor }}
             />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
 
           <div className="absolute inset-x-0 top-0 flex items-center justify-between p-4">
             <button
               type="button"
               aria-label="Voltar"
               onClick={() => router.back()}
-              className="flex size-11 items-center justify-center rounded-full bg-white/90 text-[#241F1C]"
+              className="flex size-11 items-center justify-center rounded-full bg-white/90 text-[#241F1C] shadow-sm focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
             >
               <ArrowLeft className="size-5" />
             </button>
@@ -285,7 +299,7 @@ export function CuratorPageClient({
               type="button"
               aria-label="Compartilhar"
               onClick={handleShare}
-              className="flex size-11 items-center justify-center rounded-full bg-white/90 text-[#241F1C]"
+              className="flex size-11 items-center justify-center rounded-full bg-white/90 text-[#241F1C] shadow-sm focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
             >
               <Share2 className="size-5" />
             </button>
@@ -305,7 +319,7 @@ export function CuratorPageClient({
             )}
             {tagline && (
               <p
-                className="text-base italic"
+                className="line-clamp-2 text-base italic"
                 style={{ fontFamily: editorialFontFamily }}
               >
                 &ldquo;{tagline}&rdquo;
@@ -314,12 +328,14 @@ export function CuratorPageClient({
           </div>
         </section>
 
-        <div className={cn(PAGE_X, SECTION_GAP, "-mt-9")}>
+        <div className={cn(PAGE_X, SECTION_GAP)}>
           {/* 2. Identidade */}
-          <section className="space-y-2">
+          <section className="relative z-10 -mt-9 space-y-2">
             <div
-              className="flex size-[84px] items-center justify-center overflow-hidden rounded-full border-4 bg-white text-base font-bold text-[#6B625B]"
-              style={{ borderColor: curatorColor }}
+              className="flex size-[84px] items-center justify-center overflow-hidden rounded-full bg-white text-base font-bold text-[#6B625B]"
+              style={{
+                boxShadow: `0 0 0 3px #F6F2EC, 0 0 0 6px ${curatorColor}`,
+              }}
             >
               {avatar ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -337,22 +353,25 @@ export function CuratorPageClient({
                   .toUpperCase()
               )}
             </div>
-            <h1 className="text-[22px] font-extrabold text-[#241F1C]">
+            <h1
+              className="text-[22px] font-extrabold text-[#241F1C]"
+              style={{ fontFamily: editorialFontFamily }}
+            >
               {displayName}
             </h1>
             <p className="text-sm text-[#6B625B]">
-              {instagramUrl && (
+              {instagramHandle && (
                 <a
-                  href={instagramUrl}
+                  href={`https://instagram.com/${instagramHandle.replace(/^@/, "")}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 hover:text-[#241F1C]"
+                  className="inline-flex items-center gap-1 hover:text-[#241F1C] focus-visible:ring-2 focus-visible:ring-[#241F1C] focus-visible:outline-none"
                 >
-                  <Instagram className="size-3.5" />@
-                  {instagramUrl.replace(/^https?:\/\/instagram\.com\//, "")}
+                  <Instagram className="size-3.5" />
+                  {instagramHandle}
                 </a>
               )}
-              {instagramUrl && curator.created_at ? " · " : ""}
+              {instagramHandle && curator.created_at ? " · " : ""}
               {formatSinceDate(curator.created_at)
                 ? `desde ${formatSinceDate(curator.created_at)}`
                 : null}
@@ -361,32 +380,91 @@ export function CuratorPageClient({
 
           {/* 3. Números + Seguir */}
           <section className="rounded-[20px] bg-white p-4">
-            <div className="flex items-center justify-between gap-3">
-              <div className="grid flex-1 grid-cols-3 gap-2 text-center">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-1 gap-4 text-left">
                 <StatItem
-                  value={statsQuery.data?.recommendations}
-                  label="indicações"
+                  value={pluralize(
+                    statsQuery.data?.recommendations,
+                    "indicação",
+                    "indicações",
+                  )}
                 />
-                <StatItem value={statsQuery.data?.followers} label="seguem" />
                 <StatItem
-                  value={statsQuery.data?.went_together}
-                  label="foram junto"
+                  value={pluralize(
+                    statsQuery.data?.followers,
+                    "seguidor",
+                    "seguidores",
+                  )}
+                />
+                <StatItem
+                  value={pluralize(
+                    statsQuery.data?.went_together,
+                    "foi junto",
+                    "foram junto",
+                  )}
                 />
               </div>
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-label={
+                    followingQuery.data ? "Deixar de seguir" : "Seguir"
+                  }
+                  onClick={() => {
+                    if (followingQuery.data) {
+                      setShowUnfollowConfirm((v) => !v);
+                      return;
+                    }
+                    followMutation.mutate();
+                  }}
+                  className={cn(
+                    "flex h-11 items-center gap-1.5 rounded-full px-5 text-sm font-bold transition-colors focus-visible:ring-2 focus-visible:ring-[#241F1C] focus-visible:outline-none",
+                    followingQuery.data
+                      ? "border border-[#241F1C] bg-transparent text-[#241F1C]"
+                      : "bg-[#241F1C] text-white",
+                  )}
+                >
+                  {followingQuery.data && <Check className="size-4" />}
+                  {followingQuery.data ? "Seguindo" : "Seguir"}
+                </button>
+                {showUnfollowConfirm && (
+                  <div className="absolute top-full right-0 z-10 mt-2 w-48 rounded-[14px] bg-white p-3 shadow-xl">
+                    <p className="text-xs font-medium text-[#241F1C]">
+                      Deixar de seguir?
+                    </p>
+                    <div className="mt-2 flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowUnfollowConfirm(false)}
+                        className="h-8 flex-1 rounded-full bg-[#F6F2EC] text-xs font-semibold text-[#241F1C]"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowUnfollowConfirm(false);
+                          followMutation.mutate();
+                        }}
+                        className="h-8 flex-1 rounded-full bg-[#241F1C] text-xs font-semibold text-white"
+                      >
+                        Deixar de seguir
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => followMutation.mutate()}
-              className={cn(
-                "mt-3 h-11 w-full rounded-full text-sm font-bold transition-colors",
-                followingQuery.data
-                  ? "border border-[#241F1C] bg-transparent text-[#241F1C]"
-                  : "bg-[#241F1C] text-white",
-              )}
-            >
-              {followingQuery.data ? "Seguindo" : "Seguir"}
-            </button>
           </section>
+
+          {followToast && (
+            <div
+              role="status"
+              className="rounded-full bg-[#241F1C] px-4 py-2 text-center text-xs font-medium text-white"
+            >
+              {followToast}
+            </div>
+          )}
 
           <BadgeCelebration
             collaboratorId={curator.id}
@@ -399,12 +477,12 @@ export function CuratorPageClient({
               className="rounded-[20px] p-4"
               style={{ backgroundColor: withAlpha(curatorColor, "1f") }}
             >
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 {[0, 1, 2].map((i) => (
                   <span
                     key={i}
                     className={cn(
-                      "size-3 rounded-full",
+                      "size-3.5 rounded-full",
                       i < progress ? "" : "border-2 border-dashed",
                     )}
                     style={
@@ -424,11 +502,14 @@ export function CuratorPageClient({
                   Você é da turma da {firstName(displayName)}
                 </p>
               ) : (
-                <p className="mt-2 text-sm text-[#241F1C]">
-                  Você já foi a {progressQuery.data} rolê
-                  {progressQuery.data === 1 ? "" : "s"} da{" "}
-                  {firstName(displayName)}. Mais {Math.max(0, 3 - progress)} e
-                  ganha o selo Olhar de Curadoria.
+                <p className="mt-2 line-clamp-2 text-sm text-[#241F1C]">
+                  <strong className="font-semibold">
+                    Você já foi a{" "}
+                    {pluralize(progressQuery.data, "rolê", "rolês")} da{" "}
+                    {firstName(displayName)}.
+                  </strong>{" "}
+                  Mais {Math.max(0, 3 - progress)} e ganha o selo Olhar de
+                  Curadoria.
                 </p>
               )}
             </section>
@@ -492,7 +573,7 @@ export function CuratorPageClient({
               <EmptyState
                 icon={CalendarDays}
                 title="Nenhum evento por aqui ainda"
-                description={`${displayName} ainda não tem eventos programados. Volte em breve.`}
+                description={`A ${firstName(displayName)} está preparando as próximas indicações.`}
               />
             )}
           </section>
@@ -505,6 +586,7 @@ export function CuratorPageClient({
             expandedPostId={expandedPostId}
             setExpandedPostId={setExpandedPostId}
             redirectTo={redirectTo}
+            canManage={canManage}
           />
 
           {/* 9. Sobre */}
@@ -571,17 +653,12 @@ export function CuratorPageClient({
   );
 }
 
-function StatItem({
-  value,
-  label,
-}: {
-  value: number | undefined;
-  label: string;
-}) {
+function StatItem({ value }: { value: string }) {
+  const [count, ...labelParts] = value.split(" ");
   return (
     <div>
-      <p className="text-lg font-extrabold text-[#241F1C]">{value ?? "–"}</p>
-      <p className="text-[11px] text-[#6B625B]">{label}</p>
+      <p className="text-lg font-extrabold text-[#241F1C]">{count}</p>
+      <p className="text-[11px] text-[#6B625B]">{labelParts.join(" ")}</p>
     </div>
   );
 }
@@ -615,7 +692,7 @@ function UpdatesSection({
           {newCount} novas desde sua última visita
         </p>
       )}
-      <div className="flex gap-3 overflow-x-auto pb-1">
+      <div className="-mx-page-x px-page-x flex snap-x gap-3 overflow-x-auto pb-1">
         {updates.map((update) => {
           const href =
             update.kind === "event"
@@ -623,8 +700,12 @@ function UpdatesSection({
               : update.kind === "highlight"
                 ? `#highlight-${update.item_id}`
                 : undefined;
+          const truncatedTitle =
+            update.title && update.title.length > 10
+              ? `${update.title.slice(0, 10)}…`
+              : update.title;
           const content = (
-            <div className="flex w-16 shrink-0 flex-col items-center gap-1 text-center">
+            <div className="flex w-16 shrink-0 snap-start flex-col items-center gap-1 text-center">
               <div
                 className="flex size-16 items-center justify-center overflow-hidden rounded-full border-2 bg-white"
                 style={{
@@ -648,8 +729,8 @@ function UpdatesSection({
                   </span>
                 )}
               </div>
-              <span className="line-clamp-1 w-full text-[10px] text-[#6B625B]">
-                {update.title}
+              <span className="w-full text-[10px] text-[#6B625B]">
+                {truncatedTitle}
               </span>
             </div>
           );
@@ -756,6 +837,8 @@ function PostReactionPill({
   const router = useRouter();
   const queryClient = useQueryClient();
 
+  const [pulse, setPulse] = useState(false);
+
   const mutation = useMutation({
     mutationFn: async () => {
       if (!client || !user) {
@@ -767,6 +850,27 @@ function PostReactionPill({
     onMutate: async () => {
       if (!user) return;
       await queryClient.cancelQueries({ queryKey: ["curator-post-reactions"] });
+      queryClient.setQueriesData<
+        Array<{
+          post_id: string;
+          amei: number;
+          quero_ir: number;
+          fui: number;
+          mine: string[];
+        }>
+      >({ queryKey: ["curator-post-reactions"] }, (old) =>
+        (old ?? []).map((r) =>
+          r.post_id === postId
+            ? {
+                ...r,
+                [kind]: r[kind] + (isMine ? -1 : 1),
+                mine: isMine
+                  ? r.mine.filter((k) => k !== kind)
+                  : [...r.mine, kind],
+              }
+            : r,
+        ),
+      );
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["curator-post-reactions"] });
@@ -776,11 +880,19 @@ function PostReactionPill({
   return (
     <button
       type="button"
-      onClick={() => mutation.mutate()}
+      aria-label={label}
+      onClick={() => {
+        setPulse(true);
+        setTimeout(() => setPulse(false), 200);
+        navigator.vibrate?.(10);
+        mutation.mutate();
+      }}
       disabled={mutation.isPending}
       className={cn(
-        "h-9 rounded-full px-3 text-xs font-semibold transition-colors disabled:opacity-60",
+        "h-9 scale-100 rounded-full px-3 text-xs font-semibold transition-transform duration-150 disabled:opacity-60",
+        pulse && "scale-[1.05]",
         isMine ? "bg-[#241F1C] text-white" : "bg-[#F6F2EC] text-[#241F1C]",
+        "focus-visible:ring-2 focus-visible:ring-[#241F1C] focus-visible:outline-none",
       )}
     >
       {label} · {count}
@@ -795,6 +907,7 @@ function DiarySection({
   expandedPostId,
   setExpandedPostId,
   redirectTo,
+  canManage,
 }: {
   posts: CuratorPost[];
   reactions: Array<{
@@ -808,8 +921,23 @@ function DiarySection({
   expandedPostId: string | null;
   setExpandedPostId: (id: string | null) => void;
   redirectTo: string;
+  canManage: boolean;
 }) {
-  if (posts.length === 0) return null;
+  if (posts.length === 0) {
+    if (!canManage) return null;
+    return (
+      <section className={SECTION_GAP}>
+        <h2 className="text-xl font-extrabold tracking-tight text-[#241F1C]">
+          Diário
+        </h2>
+        <EmptyState
+          icon={CalendarDays}
+          title="Escreva seu primeiro post"
+          description="Seus seguidores vão ver nas novidades."
+        />
+      </section>
+    );
+  }
   const [featured, ...rest] = posts;
   const reactionByPost = new Map(reactions.map((r) => [r.post_id, r]));
 

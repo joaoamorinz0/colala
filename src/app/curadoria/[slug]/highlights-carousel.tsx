@@ -3,6 +3,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Check } from "lucide-react";
 import type { CuratorHighlight } from "@/types/curator-highlight";
 import {
   fetchEventInterestCounts,
@@ -78,6 +80,8 @@ function HighlightCard({
       (row) => row.event_id === eventId,
     )?.want_to_go ?? 0;
 
+  const [added, setAdded] = useState(false);
+
   const wantToGoMutation = useMutation({
     mutationFn: async () => {
       if (!client || !user || !eventId) {
@@ -88,6 +92,8 @@ function HighlightCard({
       }
       await addEventWantToGo(client, user.id, eventId);
     },
+    onMutate: () => setAdded(true),
+    onError: () => setAdded(false),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["event-interest", eventId] });
     },
@@ -144,9 +150,10 @@ function HighlightCard({
             </p>
           ) : null}
           <div className="flex items-center justify-between pt-1">
-            {eventId && wantToGo > 0 ? (
+            {eventId && wantToGo + (added ? 1 : 0) > 0 ? (
               <span className="text-xs font-medium text-white/80">
-                {wantToGo} {wantToGo === 1 ? "quer ir" : "querem ir"}
+                {wantToGo + (added ? 1 : 0)}{" "}
+                {wantToGo + (added ? 1 : 0) === 1 ? "quer ir" : "querem ir"}
               </span>
             ) : (
               <span />
@@ -154,11 +161,13 @@ function HighlightCard({
             {eventId && (
               <button
                 type="button"
+                aria-label={added ? "Na sua lista" : "Quero ir"}
                 onClick={() => wantToGoMutation.mutate()}
-                disabled={wantToGoMutation.isPending}
-                className="inline-flex h-9 items-center rounded-full bg-[#E07455] px-3.5 text-xs font-bold text-white disabled:opacity-60"
+                disabled={wantToGoMutation.isPending || added}
+                className="inline-flex h-9 items-center gap-1 rounded-full bg-[#E07455] px-3.5 text-xs font-bold text-white focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:opacity-80"
               >
-                Quero ir
+                {added && <Check className="size-3.5" />}
+                {added ? "Na sua lista" : "Quero ir"}
               </button>
             )}
           </div>
