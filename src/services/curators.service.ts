@@ -3,9 +3,14 @@ import type { Collaborator } from "@/types/collaborator";
 import type { CuratorHighlight } from "@/types/curator-highlight";
 import type { Event } from "@/types/event";
 
+type SupabaseBrowserClient = NonNullable<
+  ReturnType<typeof createSupabaseBrowserClient>
+>;
+
 const COLLABORATORS_TABLE = "collaborators";
 const EVENTS_TABLE = "events";
 const CURATOR_HIGHLIGHTS_TABLE = "curator_highlights";
+const CURATOR_POSTS_TABLE = "curator_posts";
 
 const COLLABORATOR_COLUMNS = `
   id,
@@ -178,4 +183,271 @@ export async function fetchVisibleHighlights(
   }
 
   return (data ?? []) as unknown as CuratorHighlight[];
+}
+
+export type CuratorPublicStats = {
+  recommendations: number;
+  followers: number;
+  went_together: number;
+};
+
+/** Visitor key anônimo persistido no navegador (chave `colala_vk`). */
+export function getVisitorKey(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    const existing = window.localStorage.getItem("colala_vk");
+    if (existing) return existing;
+    const generated = crypto.randomUUID();
+    window.localStorage.setItem("colala_vk", generated);
+    return generated;
+  } catch {
+    return "";
+  }
+}
+
+/** Registra 1 visita por pessoa/dia à página da curadoria. */
+export async function logCuratorView(slug: string): Promise<void> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return;
+  const { error } = await supabase.rpc("log_curator_view", {
+    p_slug: slug,
+    p_visitor_key: getVisitorKey(),
+  });
+  if (error) console.error("[curators] log_curator_view error:", error);
+}
+
+/** Marca a página como vista pelo seguidor logado. */
+export async function markCuratorSeen(collaboratorId: string): Promise<void> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return;
+  const { error } = await supabase.rpc("mark_curator_seen", {
+    p_collaborator_id: collaboratorId,
+  });
+  if (error) console.error("[curators] mark_curator_seen error:", error);
+}
+
+/** Números públicos da curadoria. */
+export async function fetchCuratorPublicStats(
+  collaboratorId: string,
+): Promise<CuratorPublicStats> {
+  const fallback: CuratorPublicStats = {
+    recommendations: 0,
+    followers: 0,
+    went_together: 0,
+  };
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return fallback;
+  const { data, error } = await supabase
+    .rpc("curator_public_stats", { p_collaborator_id: collaboratorId })
+    .maybeSingle();
+  if (error) {
+    console.error("[curators] curator_public_stats error:", error);
+    return fallback;
+  }
+  return (data as CuratorPublicStats | null) ?? fallback;
+}
+
+export type CuratorUpdate = {
+  kind: "post" | "event" | "highlight";
+  item_id: string;
+  title: string | null;
+  image_url: string | null;
+  created_at: string;
+  is_new: boolean;
+};
+
+/** Novidades (posts/eventos/destaques) com flag is_new para o usuário. */
+export async function fetchCuratorUpdates(
+  collaboratorId: string,
+  limit = 12,
+): Promise<CuratorUpdate[]> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return [];
+  const { data, error } = await supabase.rpc("curator_updates", {
+    p_collaborator_id: collaboratorId,
+    p_limit: limit,
+  });
+  if (error) {
+    console.error("[curators] curator_updates error:", error);
+    return [];
+  }
+  return (data ?? []) as CuratorUpdate[];
+}
+
+/** Quantos eventos da curadoria o usuário logado já foi. */
+export async function fetchMyCuratorProgress(
+  collaboratorId: string,
+): Promise<number> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return 0;
+  const { data, error } = await supabase.rpc("my_curator_progress", {
+    p_collaborator_id: collaboratorId,
+  });
+  if (error) {
+    console.error("[curators] my_curator_progress error:", error);
+    return 0;
+  }
+  return (data as number | null) ?? 0;
+}
+
+export type EventInterestCount = { event_id: string; want_to_go: number };
+
+/** Contagem de "quero ir"/"marcado" por evento. */
+export async function fetchEventInterestCounts(
+  eventIds: string[],
+): Promise<EventInterestCount[]> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase || eventIds.length === 0) return [];
+  const { data, error } = await supabase.rpc("event_interest_counts", {
+    p_event_ids: eventIds,
+  });
+  if (error) {
+    console.error("[curators] event_interest_counts error:", error);
+    return [];
+  }
+  return (data ?? []) as EventInterestCount[];
+}
+
+export type PostReactionCounts = {
+  post_id: string;
+  amei: number;
+  quero_ir: number;
+  fui: number;
+  mine: string[];
+};
+
+/** Contagens de reação + quais o usuário logado já deu, por post. */
+export async function fetchPostReactionCounts(
+  postIds: string[],
+): Promise<PostReactionCounts[]> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase || postIds.length === 0) return [];
+  const { data, error } = await supabase.rpc("curator_post_reaction_counts", {
+    p_post_ids: postIds,
+  });
+  if (error) {
+    console.error("[curators] curator_post_reaction_counts error:", error);
+    return [];
+  }
+  return (data ?? []) as PostReactionCounts[];
+}
+
+/** Alterna (insere/remove) uma reação própria num post do diário. */
+export async function togglePostReaction(
+  client: SupabaseBrowserClient,
+  userId: string,
+  postId: string,
+  kind: "amei" | "quero_ir" | "fui",
+  isActive: boolean,
+): Promise<void> {
+  if (isActive) {
+    const { error } = await client
+      .from("curator_post_reactions")
+      .delete()
+      .eq("post_id", postId)
+      .eq("user_id", userId)
+      .eq("kind", kind);
+    if (error) throw error;
+  } else {
+    const { error } = await client
+      .from("curator_post_reactions")
+      .insert([{ post_id: postId, user_id: userId, kind }]);
+    if (error) throw error;
+  }
+}
+
+/** Segue/deixa de seguir uma curadoria. */
+export async function toggleCuratorFollow(
+  client: SupabaseBrowserClient,
+  userId: string,
+  collaboratorId: string,
+  isFollowing: boolean,
+): Promise<void> {
+  if (isFollowing) {
+    const { error } = await client
+      .from("curator_follows")
+      .delete()
+      .eq("curator_id", collaboratorId)
+      .eq("user_id", userId);
+    if (error) throw error;
+  } else {
+    const { error } = await client
+      .from("curator_follows")
+      .insert([{ curator_id: collaboratorId, user_id: userId }]);
+    if (error) throw error;
+  }
+}
+
+/** Se o usuário logado já segue a curadoria. */
+export async function fetchIsFollowingCurator(
+  collaboratorId: string,
+  userId: string,
+): Promise<boolean> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return false;
+  const { data, error } = await supabase
+    .from("curator_follows")
+    .select("user_id")
+    .eq("curator_id", collaboratorId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) {
+    console.error("[curators] fetch is following error:", error);
+    return false;
+  }
+  return Boolean(data);
+}
+
+export type CuratorPost = {
+  id: string;
+  collaborator_id: string;
+  title: string;
+  body: string | null;
+  image_url: string | null;
+  is_featured: boolean | null;
+  status: string;
+  published_at: string | null;
+};
+
+/** Posts publicados do diário da curadoria, destaque primeiro. */
+export async function fetchCuratorPosts(
+  collaboratorId: string,
+): Promise<CuratorPost[]> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from(CURATOR_POSTS_TABLE)
+    .select(
+      "id, collaborator_id, title, body, image_url, is_featured, status, published_at",
+    )
+    .eq("collaborator_id", collaboratorId)
+    .eq("status", "published")
+    .lte("published_at", new Date().toISOString())
+    .order("is_featured", { ascending: false })
+    .order("published_at", { ascending: false });
+  if (error) {
+    console.error("[curators] fetch posts error:", error);
+    return [];
+  }
+  return (data ?? []) as unknown as CuratorPost[];
+}
+
+export type CuratorContributor = { name: string | null };
+
+/** Membros colaboradores (role=contributor) para créditos no rodapé. */
+export async function fetchCuratorContributors(
+  collaboratorId: string,
+): Promise<CuratorContributor[]> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from("collaborator_members")
+    .select("name")
+    .eq("collaborator_id", collaboratorId)
+    .eq("role", "contributor");
+  if (error) {
+    // shortcut: tabela/coluna podem não existir em todo ambiente; falha silenciosa.
+    return [];
+  }
+  return (data ?? []) as unknown as CuratorContributor[];
 }

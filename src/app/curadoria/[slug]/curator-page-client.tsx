@@ -1,0 +1,900 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowLeft,
+  Bookmark,
+  CalendarDays,
+  Instagram,
+  Share2,
+  Sparkles,
+} from "lucide-react";
+import { Navbar } from "@/components/navigation/navbar";
+import { EmptyState } from "@/components/layout";
+import { APP_SHELL, PAGE_X, SECTION_GAP } from "@/constants/design";
+import { cn } from "@/lib/utils";
+import { getFontOptionById } from "@/lib/font-catalog";
+import { GoogleFontLoader } from "@/components/ui/google-font-loader";
+import { useSupabase } from "@/providers/supabase-provider";
+import {
+  formatDayMonth,
+  getEventLocationLabel,
+  getEventPriceLabel,
+} from "@/lib/event-format";
+import type { Collaborator } from "@/types/collaborator";
+import type { CuratorHighlight } from "@/types/curator-highlight";
+import type { Event } from "@/types/event";
+import {
+  fetchCuratorContributors,
+  fetchCuratorPosts,
+  fetchCuratorPublicStats,
+  fetchCuratorUpdates,
+  fetchIsFollowingCurator,
+  fetchMyCuratorProgress,
+  fetchPostReactionCounts,
+  logCuratorView,
+  markCuratorSeen,
+  toggleCuratorFollow,
+  togglePostReaction,
+  type CuratorPost,
+} from "@/services/curators.service";
+import { addEventWantToGo } from "@/services/plans.service";
+import { HighlightsCarousel } from "./highlights-carousel";
+
+type CuratorPageClientProps = {
+  curator: Collaborator;
+  initialEvents: Event[];
+  initialHighlights: CuratorHighlight[];
+};
+
+function toInstagramUrl(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+  const normalized = trimmed
+    .replace(/^@/, "")
+    .replace(/^https?:\/\//i, "")
+    .replace(/^www\./i, "")
+    .replace(/^instagram\.com\//i, "");
+  if (!normalized) return null;
+  return `https://instagram.com/${normalized}`;
+}
+
+function formatSinceDate(dateStr: string | undefined): string | null {
+  if (!dateStr) return null;
+  const date = new Date(dateStr);
+  if (Number.isNaN(date.getTime())) return null;
+  const months = [
+    "jan",
+    "fev",
+    "mar",
+    "abr",
+    "mai",
+    "jun",
+    "jul",
+    "ago",
+    "set",
+    "out",
+    "nov",
+    "dez",
+  ];
+  return `${months[date.getMonth()]}/${date.getFullYear()}`;
+}
+
+function firstName(name: string): string {
+  return name.split(" ")[0] ?? name;
+}
+
+function withAlpha(hex: string, alpha: string): string {
+  return `${hex}${alpha}`;
+}
+
+export function CuratorPageClient({
+  curator,
+  initialEvents,
+  initialHighlights,
+}: CuratorPageClientProps) {
+  const router = useRouter();
+  const { client, user } = useSupabase();
+  const queryClient = useQueryClient();
+  const [shareFeedback, setShareFeedback] = useState(false);
+  const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
+  const [agendaFilter, setAgendaFilter] = useState<
+    "semana" | "proximas" | "gratis"
+  >("proximas");
+
+  const displayName = curator.name ?? curator.nome ?? "Curadoria";
+  const cover = curator.cover_image || curator.avatar_url || curator.logo_url;
+  const avatar = curator.avatar_url || curator.logo_url;
+  const tagline = curator.tagline || curator.short_description;
+  const about = curator.about || curator.bio;
+  const areas = curator.areas ?? [];
+  const curatorColor = curator.cor_primaria || "#E07455";
+  const instagramUrl = toInstagramUrl(
+    curator.instagram_url ?? curator.instagram ?? null,
+  );
+  const font = getFontOptionById(curator.font_family ?? undefined);
+  const editorialFontFamily = font
+    ? `"${font.family}", serif`
+    : "Fraunces, serif";
+
+  const redirectTo = `/curadoria/${curator.slug}`;
+
+  // Log de visita + marcar como visto (se seguidor logado) após ~3s.
+  useEffect(() => {
+    logCuratorView(curator.slug ?? "");
+  }, [curator.slug]);
+
+  const followingQuery = useQuery({
+    queryKey: ["curator-following", curator.id, user?.id],
+    queryFn: () =>
+      user
+        ? fetchIsFollowingCurator(curator.id, user.id)
+        : Promise.resolve(false),
+    enabled: Boolean(user),
+  });
+
+  useEffect(() => {
+    if (!user || !followingQuery.data) return;
+    const timeout = setTimeout(() => {
+      markCuratorSeen(curator.id);
+    }, 3000);
+    return () => clearTimeout(timeout);
+  }, [user, followingQuery.data, curator.id]);
+
+  const statsQuery = useQuery({
+    queryKey: ["curator-stats", curator.id],
+    queryFn: () => fetchCuratorPublicStats(curator.id),
+  });
+
+  const followMutation = useMutation({
+    mutationFn: async () => {
+      if (!client || !user) {
+        router.push(`/login?redirectTo=${encodeURIComponent(redirectTo)}`);
+        return;
+      }
+      await toggleCuratorFollow(
+        client,
+        user.id,
+        curator.id,
+        Boolean(followingQuery.data),
+      );
+    },
+    onMutate: async () => {
+      if (!user) return;
+      await queryClient.cancelQueries({
+        queryKey: ["curator-following", curator.id, user.id],
+      });
+      queryClient.setQueryData(
+        ["curator-following", curator.id, user.id],
+        !followingQuery.data,
+      );
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["curator-following", curator.id, user?.id],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["curator-stats", curator.id],
+      });
+    },
+  });
+
+  const progressQuery = useQuery({
+    queryKey: ["curator-progress", curator.id, user?.id],
+    queryFn: () => fetchMyCuratorProgress(curator.id),
+    enabled: Boolean(user),
+  });
+
+  const updatesQuery = useQuery({
+    queryKey: ["curator-updates", curator.id],
+    queryFn: () => fetchCuratorUpdates(curator.id),
+  });
+
+  const postsQuery = useQuery({
+    queryKey: ["curator-posts", curator.id],
+    queryFn: () => fetchCuratorPosts(curator.id),
+  });
+
+  const postIds = (postsQuery.data ?? []).map((post) => post.id);
+  const reactionsQuery = useQuery({
+    queryKey: ["curator-post-reactions", postIds],
+    queryFn: () => fetchPostReactionCounts(postIds),
+    enabled: postIds.length > 0,
+  });
+
+  const contributorsQuery = useQuery({
+    queryKey: ["curator-contributors", curator.id],
+    queryFn: () => fetchCuratorContributors(curator.id),
+  });
+
+  async function handleShare() {
+    const url = typeof window !== "undefined" ? window.location.href : "";
+    if (typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share({ title: displayName, url });
+        return;
+      } catch {
+        // usuário cancelou ou não suportado; cai no fallback abaixo
+      }
+    }
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      await navigator.clipboard.writeText(url);
+      setShareFeedback(true);
+      setTimeout(() => setShareFeedback(false), 2000);
+    }
+  }
+
+  const progress = Math.min(progressQuery.data ?? 0, 3);
+  const showHistory = Boolean(user) && (progressQuery.data ?? 0) >= 1;
+
+  const now = Date.now();
+  const filteredEvents = initialEvents.filter((event) => {
+    if (agendaFilter === "gratis") return Boolean(event.is_free);
+    const start = new Date(event.start_date).getTime();
+    const weekMs = 7 * 24 * 60 * 60 * 1000;
+    if (agendaFilter === "semana") return start - now <= weekMs;
+    return true;
+  });
+
+  return (
+    <div className={cn(APP_SHELL, "relative min-h-dvh bg-[#F6F2EC]")}>
+      <GoogleFontLoader fonts={[curator.font_family ?? undefined]} />
+
+      <div className="pb-36">
+        {/* 1. Capa */}
+        <section className="relative h-[300px] w-full overflow-hidden">
+          {cover ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={cover}
+              alt={displayName}
+              className="size-full object-cover"
+            />
+          ) : (
+            <div
+              className="size-full"
+              style={{ backgroundColor: curatorColor }}
+            />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
+
+          <div className="absolute inset-x-0 top-0 flex items-center justify-between p-4">
+            <button
+              type="button"
+              aria-label="Voltar"
+              onClick={() => router.back()}
+              className="flex size-11 items-center justify-center rounded-full bg-white/90 text-[#241F1C]"
+            >
+              <ArrowLeft className="size-5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Compartilhar"
+              onClick={handleShare}
+              className="flex size-11 items-center justify-center rounded-full bg-white/90 text-[#241F1C]"
+            >
+              <Share2 className="size-5" />
+            </button>
+          </div>
+
+          {shareFeedback && (
+            <span className="absolute top-16 right-4 rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-[#241F1C]">
+              Link copiado
+            </span>
+          )}
+
+          <div className="absolute inset-x-0 bottom-0 space-y-1 p-4 text-white">
+            {areas.length > 0 && (
+              <p className="text-[11px] font-bold tracking-[0.15em] uppercase">
+                CURADORIA DE {areas.join(" & ").toUpperCase()}
+              </p>
+            )}
+            {tagline && (
+              <p
+                className="text-base italic"
+                style={{ fontFamily: editorialFontFamily }}
+              >
+                &ldquo;{tagline}&rdquo;
+              </p>
+            )}
+          </div>
+        </section>
+
+        <div className={cn(PAGE_X, SECTION_GAP, "-mt-9")}>
+          {/* 2. Identidade */}
+          <section className="space-y-2">
+            <div
+              className="flex size-[84px] items-center justify-center overflow-hidden rounded-full border-4 bg-white text-base font-bold text-[#6B625B]"
+              style={{ borderColor: curatorColor }}
+            >
+              {avatar ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={avatar}
+                  alt={displayName}
+                  className="size-full object-cover"
+                />
+              ) : (
+                displayName
+                  .split(" ")
+                  .map((part) => part[0])
+                  .join("")
+                  .slice(0, 2)
+                  .toUpperCase()
+              )}
+            </div>
+            <h1 className="text-[22px] font-extrabold text-[#241F1C]">
+              {displayName}
+            </h1>
+            <p className="text-sm text-[#6B625B]">
+              {instagramUrl && (
+                <a
+                  href={instagramUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 hover:text-[#241F1C]"
+                >
+                  <Instagram className="size-3.5" />@
+                  {instagramUrl.replace(/^https?:\/\/instagram\.com\//, "")}
+                </a>
+              )}
+              {instagramUrl && curator.created_at ? " · " : ""}
+              {formatSinceDate(curator.created_at)
+                ? `desde ${formatSinceDate(curator.created_at)}`
+                : null}
+            </p>
+          </section>
+
+          {/* 3. Números + Seguir */}
+          <section className="rounded-[20px] bg-white p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="grid flex-1 grid-cols-3 gap-2 text-center">
+                <StatItem
+                  value={statsQuery.data?.recommendations}
+                  label="indicações"
+                />
+                <StatItem value={statsQuery.data?.followers} label="seguem" />
+                <StatItem
+                  value={statsQuery.data?.went_together}
+                  label="foram junto"
+                />
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => followMutation.mutate()}
+              className={cn(
+                "mt-3 h-11 w-full rounded-full text-sm font-bold transition-colors",
+                followingQuery.data
+                  ? "border border-[#241F1C] bg-transparent text-[#241F1C]"
+                  : "bg-[#241F1C] text-white",
+              )}
+            >
+              {followingQuery.data ? "Seguindo" : "Seguir"}
+            </button>
+          </section>
+
+          {/* 4. Seu histórico com ela */}
+          {showHistory && (
+            <section
+              className="rounded-[20px] p-4"
+              style={{ backgroundColor: withAlpha(curatorColor, "1f") }}
+            >
+              <div className="flex items-center gap-2">
+                {[0, 1, 2].map((i) => (
+                  <span
+                    key={i}
+                    className={cn(
+                      "size-3 rounded-full",
+                      i < progress ? "" : "border-2 border-dashed",
+                    )}
+                    style={
+                      i < progress
+                        ? { backgroundColor: curatorColor }
+                        : { borderColor: curatorColor }
+                    }
+                  />
+                ))}
+              </div>
+              {progress >= 3 ? (
+                <p className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-[#241F1C]">
+                  <Sparkles
+                    className="size-4"
+                    style={{ color: curatorColor }}
+                  />
+                  Você é da turma da {firstName(displayName)}
+                </p>
+              ) : (
+                <p className="mt-2 text-sm text-[#241F1C]">
+                  Você já foi a {progressQuery.data} rolê
+                  {progressQuery.data === 1 ? "" : "s"} da{" "}
+                  {firstName(displayName)}. Mais {Math.max(0, 3 - progress)} e
+                  ganha o selo Olhar de Curadoria.
+                </p>
+              )}
+            </section>
+          )}
+
+          {/* 5. Novidades */}
+          <UpdatesSection
+            updates={updatesQuery.data ?? []}
+            isLoading={updatesQuery.isLoading}
+            curatorColor={curatorColor}
+          />
+
+          {/* 6. Pra esse fim de semana */}
+          <HighlightsCarousel
+            highlights={initialHighlights}
+            curatorName={displayName}
+            curatorColor={curatorColor}
+          />
+
+          {/* 7. Agenda */}
+          <section className={SECTION_GAP}>
+            <div className="flex items-center gap-2">
+              <CalendarDays
+                className="size-5"
+                style={{ color: curatorColor }}
+              />
+              <h2 className="text-xl font-extrabold tracking-tight text-[#241F1C]">
+                Agenda da {firstName(displayName)}
+              </h2>
+            </div>
+
+            <div className="flex gap-2">
+              {[
+                { key: "semana" as const, label: "Esta semana" },
+                { key: "proximas" as const, label: "Próximas" },
+                { key: "gratis" as const, label: "Grátis" },
+              ].map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={() => setAgendaFilter(chip.key)}
+                  className={cn(
+                    "h-9 rounded-full px-3.5 text-xs font-semibold",
+                    agendaFilter === chip.key
+                      ? "bg-[#241F1C] text-white"
+                      : "bg-white text-[#6B625B]",
+                  )}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+
+            {filteredEvents.length > 0 ? (
+              <div className="space-y-2.5">
+                {filteredEvents.map((event) => (
+                  <AgendaEventCard key={event.id} event={event} />
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                icon={CalendarDays}
+                title="Nenhum evento por aqui ainda"
+                description={`${displayName} ainda não tem eventos programados. Volte em breve.`}
+              />
+            )}
+          </section>
+
+          {/* 8. Diário */}
+          <DiarySection
+            posts={postsQuery.data ?? []}
+            reactions={reactionsQuery.data ?? []}
+            editorialFontFamily={editorialFontFamily}
+            expandedPostId={expandedPostId}
+            setExpandedPostId={setExpandedPostId}
+            redirectTo={redirectTo}
+          />
+
+          {/* 9. Sobre */}
+          {about && (
+            <section className={SECTION_GAP}>
+              <h2 className="text-xl font-extrabold tracking-tight text-[#241F1C]">
+                Sobre
+              </h2>
+              <p className="text-sm leading-relaxed whitespace-pre-line text-[#6B625B]">
+                {about}
+              </p>
+              {areas.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {areas.map((area) => (
+                    <span
+                      key={area}
+                      className="inline-flex h-8 items-center rounded-full bg-white px-3 text-xs font-semibold text-[#241F1C]"
+                    >
+                      {area}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* 10. Créditos */}
+          {(contributorsQuery.data ?? []).length > 0 && (
+            <footer className="space-y-1 border-t border-[#E3DACE] pt-4 text-center text-xs text-[#6B625B]">
+              {(contributorsQuery.data ?? []).map((contributor, idx) => (
+                <p key={idx}>
+                  Página construída com {contributor.name} · colaborador do
+                  projeto Colalá
+                </p>
+              ))}
+            </footer>
+          )}
+        </div>
+      </div>
+      <Navbar />
+    </div>
+  );
+}
+
+function StatItem({
+  value,
+  label,
+}: {
+  value: number | undefined;
+  label: string;
+}) {
+  return (
+    <div>
+      <p className="text-lg font-extrabold text-[#241F1C]">{value ?? "–"}</p>
+      <p className="text-[11px] text-[#6B625B]">{label}</p>
+    </div>
+  );
+}
+
+function UpdatesSection({
+  updates,
+  isLoading,
+  curatorColor,
+}: {
+  updates: Array<{
+    kind: "post" | "event" | "highlight";
+    item_id: string;
+    title: string | null;
+    image_url: string | null;
+    is_new: boolean;
+  }>;
+  isLoading: boolean;
+  curatorColor: string;
+}) {
+  if (isLoading) return null;
+  if (updates.length === 0) return null;
+  const newCount = updates.filter((u) => u.is_new).length;
+
+  return (
+    <section className="space-y-2">
+      <h2 className="text-xl font-extrabold tracking-tight text-[#241F1C]">
+        Novidades
+      </h2>
+      {newCount > 0 && (
+        <p className="text-xs font-medium text-[#6B625B]">
+          {newCount} novas desde sua última visita
+        </p>
+      )}
+      <div className="flex gap-3 overflow-x-auto pb-1">
+        {updates.map((update) => {
+          const href =
+            update.kind === "event"
+              ? `/experiencias/${update.item_id}`
+              : update.kind === "highlight"
+                ? `#highlight-${update.item_id}`
+                : undefined;
+          const content = (
+            <div className="flex w-16 shrink-0 flex-col items-center gap-1 text-center">
+              <div
+                className="flex size-16 items-center justify-center overflow-hidden rounded-full border-2 bg-white"
+                style={{
+                  borderColor: update.is_new ? curatorColor : "#D8CEC5",
+                }}
+              >
+                {update.image_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={update.image_url}
+                    alt={update.title ?? ""}
+                    className="size-full object-cover"
+                  />
+                ) : (
+                  <span className="text-[10px] text-[#6B625B]">
+                    {update.kind === "post"
+                      ? "Post"
+                      : update.kind === "event"
+                        ? "Evento"
+                        : "Destaque"}
+                  </span>
+                )}
+              </div>
+              <span className="line-clamp-1 w-full text-[10px] text-[#6B625B]">
+                {update.title}
+              </span>
+            </div>
+          );
+          if (href) {
+            return (
+              <Link key={update.item_id} href={href as never}>
+                {content}
+              </Link>
+            );
+          }
+          return <div key={update.item_id}>{content}</div>;
+        })}
+      </div>
+    </section>
+  );
+}
+
+function AgendaEventCard({ event }: { event: Event }) {
+  const { client, user } = useSupabase();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const { day, month } = formatDayMonth(event.start_date);
+  const weekday = new Intl.DateTimeFormat("pt-BR", { weekday: "short" }).format(
+    new Date(`${event.start_date}T12:00:00`),
+  );
+
+  const wantMutation = useMutation({
+    mutationFn: async () => {
+      if (!client || !user) {
+        router.push(
+          `/login?redirectTo=${encodeURIComponent(window.location.pathname)}`,
+        );
+        return;
+      }
+      await addEventWantToGo(client, user.id, event.id);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["event-interest", event.id] });
+    },
+  });
+
+  return (
+    <div className="flex items-center gap-3 rounded-[18px] bg-white p-3">
+      <div className="flex w-12 shrink-0 flex-col items-center">
+        <span className="text-[11px] font-bold text-[#B4482C] capitalize">
+          {weekday}
+        </span>
+        <span className="text-xl font-extrabold text-[#241F1C]">{day}</span>
+        <span className="text-[10px] font-semibold text-[#6B625B]">
+          {month}
+        </span>
+      </div>
+      <Link
+        href={`/experiencias/${event.id}` as never}
+        className="min-w-0 flex-1"
+      >
+        {event.category?.name && (
+          <p className="text-[11px] font-semibold tracking-wide text-[#6B625B] uppercase">
+            {event.category.name}
+          </p>
+        )}
+        <p className="truncate text-sm font-semibold text-[#241F1C]">
+          {event.name}
+        </p>
+        <p className="truncate text-xs text-[#6B625B]">
+          {getEventLocationLabel(event)} · {getEventPriceLabel(event)}
+        </p>
+      </Link>
+      <button
+        type="button"
+        aria-label="Quero ir"
+        onClick={() => wantMutation.mutate()}
+        disabled={wantMutation.isPending}
+        className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#F6F2EC] text-[#241F1C] disabled:opacity-60"
+      >
+        <Bookmark className="size-5" />
+      </button>
+    </div>
+  );
+}
+
+function estimateReadMinutes(body: string | null): number {
+  if (!body) return 1;
+  const words = body.trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.round(words / 200));
+}
+
+function PostReactionPill({
+  postId,
+  kind,
+  label,
+  count,
+  isMine,
+  redirectTo,
+}: {
+  postId: string;
+  kind: "amei" | "quero_ir" | "fui";
+  label: string;
+  count: number;
+  isMine: boolean;
+  redirectTo: string;
+}) {
+  const { client, user } = useSupabase();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+
+  const mutation = useMutation({
+    mutationFn: async () => {
+      if (!client || !user) {
+        router.push(`/login?redirectTo=${encodeURIComponent(redirectTo)}`);
+        return;
+      }
+      await togglePostReaction(client, user.id, postId, kind, isMine);
+    },
+    onMutate: async () => {
+      if (!user) return;
+      await queryClient.cancelQueries({ queryKey: ["curator-post-reactions"] });
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["curator-post-reactions"] });
+    },
+  });
+
+  return (
+    <button
+      type="button"
+      onClick={() => mutation.mutate()}
+      disabled={mutation.isPending}
+      className={cn(
+        "h-9 rounded-full px-3 text-xs font-semibold transition-colors disabled:opacity-60",
+        isMine ? "bg-[#241F1C] text-white" : "bg-[#F6F2EC] text-[#241F1C]",
+      )}
+    >
+      {label} · {count}
+    </button>
+  );
+}
+
+function DiarySection({
+  posts,
+  reactions,
+  editorialFontFamily,
+  expandedPostId,
+  setExpandedPostId,
+  redirectTo,
+}: {
+  posts: CuratorPost[];
+  reactions: Array<{
+    post_id: string;
+    amei: number;
+    quero_ir: number;
+    fui: number;
+    mine: string[];
+  }>;
+  editorialFontFamily: string;
+  expandedPostId: string | null;
+  setExpandedPostId: (id: string | null) => void;
+  redirectTo: string;
+}) {
+  if (posts.length === 0) return null;
+  const [featured, ...rest] = posts;
+  const reactionByPost = new Map(reactions.map((r) => [r.post_id, r]));
+
+  return (
+    <section className={SECTION_GAP}>
+      <h2 className="text-xl font-extrabold tracking-tight text-[#241F1C]">
+        Diário
+      </h2>
+
+      <FeaturedPostCard
+        post={featured}
+        reaction={reactionByPost.get(featured.id)}
+        editorialFontFamily={editorialFontFamily}
+        expanded={expandedPostId === featured.id}
+        onToggleExpand={() =>
+          setExpandedPostId(expandedPostId === featured.id ? null : featured.id)
+        }
+        redirectTo={redirectTo}
+      />
+
+      {rest.length > 0 && (
+        <div className="space-y-2">
+          {rest.map((post) => (
+            <div key={post.id} className="rounded-[18px] bg-white p-3.5">
+              <p className="text-sm font-semibold text-[#241F1C]">
+                {post.title}
+              </p>
+              <p className="mt-0.5 text-xs text-[#6B625B]">
+                {post.published_at
+                  ? new Date(post.published_at).toLocaleDateString("pt-BR")
+                  : ""}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function FeaturedPostCard({
+  post,
+  reaction,
+  editorialFontFamily,
+  expanded,
+  onToggleExpand,
+  redirectTo,
+}: {
+  post: CuratorPost;
+  reaction:
+    { amei: number; quero_ir: number; fui: number; mine: string[] } | undefined;
+  editorialFontFamily: string;
+  expanded: boolean;
+  onToggleExpand: () => void;
+  redirectTo: string;
+}) {
+  const minutes = estimateReadMinutes(post.body);
+  const mine = reaction?.mine ?? [];
+
+  return (
+    <div className="space-y-3 rounded-[20px] bg-white p-4">
+      <p className="text-xs font-medium text-[#6B625B]">
+        ontem · {minutes} min de leitura
+      </p>
+      <h3
+        className="text-[22px] font-bold text-[#241F1C]"
+        style={{ fontFamily: editorialFontFamily }}
+      >
+        {post.title}
+      </h3>
+      {post.image_url && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={post.image_url}
+          alt={post.title}
+          className="w-full rounded-[14px] object-cover"
+        />
+      )}
+      {post.body && (
+        <p
+          className={cn(
+            "text-sm leading-relaxed text-[#241F1C]",
+            !expanded && "line-clamp-4",
+          )}
+        >
+          {post.body}
+        </p>
+      )}
+      {post.body && (
+        <button
+          type="button"
+          onClick={onToggleExpand}
+          className="text-xs font-semibold text-[#B4482C]"
+        >
+          {expanded ? "ler menos" : "ler mais"}
+        </button>
+      )}
+      <div className="flex gap-2">
+        <PostReactionPill
+          postId={post.id}
+          kind="amei"
+          label="Amei"
+          count={reaction?.amei ?? 0}
+          isMine={mine.includes("amei")}
+          redirectTo={redirectTo}
+        />
+        <PostReactionPill
+          postId={post.id}
+          kind="quero_ir"
+          label="Quero ir"
+          count={reaction?.quero_ir ?? 0}
+          isMine={mine.includes("quero_ir")}
+          redirectTo={redirectTo}
+        />
+        <PostReactionPill
+          postId={post.id}
+          kind="fui"
+          label="Fui!"
+          count={reaction?.fui ?? 0}
+          isMine={mine.includes("fui")}
+          redirectTo={redirectTo}
+        />
+      </div>
+    </div>
+  );
+}

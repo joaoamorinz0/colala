@@ -1,8 +1,23 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import type { CuratorHighlight } from "@/types/curator-highlight";
+import {
+  fetchEventInterestCounts,
+  type EventInterestCount,
+} from "@/services/curators.service";
+import { addEventWantToGo } from "@/services/plans.service";
+import { useSupabase } from "@/providers/supabase-provider";
+import { getEventPriceLabel } from "@/lib/event-format";
+import { formatDayMonth } from "@/lib/event-format";
+import type { Event } from "@/types/event";
 
 export type HighlightsCarouselProps = {
   highlights: CuratorHighlight[];
   curatorName: string;
+  curatorColor: string;
 };
 
 function getHighlightImage(highlight: CuratorHighlight): string | null {
@@ -23,66 +38,181 @@ function getHighlightTitle(highlight: CuratorHighlight): string | null {
   );
 }
 
+/** "acaba em Xd" / "acaba em Xh" a partir do visible_until mais próximo. */
+export function getDeadlineLabel(
+  highlights: CuratorHighlight[],
+): string | null {
+  const now = Date.now();
+  const deadlines = highlights
+    .map((h) => (h.visible_until ? new Date(h.visible_until).getTime() : null))
+    .filter((t): t is number => t !== null && t > now);
+  if (deadlines.length === 0) return null;
+  const closest = Math.min(...deadlines);
+  const diffMs = closest - now;
+  const hours = diffMs / (1000 * 60 * 60);
+  if (hours < 24) return `acaba em ${Math.max(1, Math.round(hours))}h`;
+  return `acaba em ${Math.round(hours / 24)}d`;
+}
+
+function HighlightCard({
+  highlight,
+  curatorColor,
+}: {
+  highlight: CuratorHighlight;
+  curatorColor: string;
+}) {
+  const router = useRouter();
+  const { client, user } = useSupabase();
+  const queryClient = useQueryClient();
+  const image = getHighlightImage(highlight);
+  const title = getHighlightTitle(highlight);
+  const eventId = highlight.event?.id ?? null;
+
+  const interestQuery = useQuery({
+    queryKey: ["event-interest", eventId],
+    queryFn: () => fetchEventInterestCounts(eventId ? [eventId] : []),
+    enabled: Boolean(eventId),
+  });
+  const wantToGo =
+    (interestQuery.data as EventInterestCount[] | undefined)?.find(
+      (row) => row.event_id === eventId,
+    )?.want_to_go ?? 0;
+
+  const wantToGoMutation = useMutation({
+    mutationFn: async () => {
+      if (!client || !user || !eventId) {
+        router.push(
+          `/login?redirectTo=${encodeURIComponent(window.location.pathname)}`,
+        );
+        return;
+      }
+      await addEventWantToGo(client, user.id, eventId);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["event-interest", eventId] });
+    },
+  });
+
+  if (highlight.kind === "note") {
+    return (
+      <div
+        className="w-[250px] shrink-0 snap-start overflow-hidden rounded-[20px] p-5"
+        style={{ backgroundColor: curatorColor }}
+      >
+        <p
+          className="font-serif text-base leading-relaxed text-white italic"
+          style={{ aspectRatio: "4/5" }}
+        >
+          &ldquo;{highlight.note}&rdquo;
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-[250px] shrink-0 snap-start overflow-hidden rounded-[20px] bg-white">
+      <div className="relative aspect-[4/5] w-full">
+        {image ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={image}
+            alt={title ?? ""}
+            className="size-full object-cover"
+          />
+        ) : (
+          <div
+            className="size-full"
+            style={{ backgroundColor: `${curatorColor}1f` }}
+          />
+        )}
+
+        {highlight.kind === "event" && highlight.event && (
+          <span className="absolute top-3 left-3 inline-flex items-center rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[#241F1C]">
+            {getPillLabel(highlight.event as unknown as Event)}
+          </span>
+        )}
+
+        <div className="absolute inset-x-0 bottom-0 space-y-1.5 bg-gradient-to-t from-black/70 to-transparent p-4">
+          {title ? (
+            <p className="text-sm font-semibold text-white">{title}</p>
+          ) : null}
+          {highlight.note ? (
+            <p className="font-serif text-sm leading-snug text-white/90 italic">
+              &ldquo;{highlight.note}&rdquo;
+            </p>
+          ) : null}
+          <div className="flex items-center justify-between pt-1">
+            {eventId && wantToGo > 0 ? (
+              <span className="text-xs font-medium text-white/80">
+                {wantToGo} {wantToGo === 1 ? "quer ir" : "querem ir"}
+              </span>
+            ) : (
+              <span />
+            )}
+            {eventId && (
+              <button
+                type="button"
+                onClick={() => wantToGoMutation.mutate()}
+                disabled={wantToGoMutation.isPending}
+                className="inline-flex h-9 items-center rounded-full bg-[#E07455] px-3.5 text-xs font-bold text-white disabled:opacity-60"
+              >
+                Quero ir
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function getPillLabel(event: Event): string {
+  const { day, month } = formatDayMonth(event.start_date);
+  const price = getEventPriceLabel(event);
+  return `${day} ${month} · ${price}`;
+}
+
 /**
- * Carrossel de destaques da curadoria: cada card lê como recomendação
- * pessoal ("fala da curadora"), não como anúncio.
+ * Carrossel "Pra esse fim de semana": destaques 4:5 de 250px, snap-x.
  */
 export function HighlightsCarousel({
   highlights,
   curatorName,
+  curatorColor,
 }: HighlightsCarouselProps) {
   if (highlights.length === 0) return null;
 
+  const deadlineLabel = getDeadlineLabel(highlights);
+
   return (
-    <section className="space-y-stack-md">
-      <h2 className="text-foreground text-xl font-extrabold tracking-tight">
-        Destaques
-      </h2>
+    <section className="space-y-3">
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <p
+            className="text-[11px] font-bold tracking-[0.12em] uppercase"
+            style={{ color: "#B4482C" }}
+          >
+            SELEÇÃO DA {curatorName.toUpperCase()}
+          </p>
+          <h2 className="font-serif text-xl font-bold text-[#241F1C]">
+            Pra esse fim de semana
+          </h2>
+        </div>
+        {deadlineLabel && (
+          <span className="shrink-0 pb-1 text-xs font-medium text-[#6B625B]">
+            {deadlineLabel}
+          </span>
+        )}
+      </div>
 
-      <div className="-mx-page-x px-page-x flex snap-x snap-mandatory scrollbar-none gap-3 overflow-x-auto">
-        {highlights.map((highlight) => {
-          const image = getHighlightImage(highlight);
-          const title = getHighlightTitle(highlight);
-
-          return (
-            <div
-              key={highlight.id}
-              className="border-border bg-card w-[78%] max-w-[300px] shrink-0 snap-start overflow-hidden rounded-[20px] border"
-            >
-              {image ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={image}
-                  alt={title ?? ""}
-                  className="h-32 w-full object-cover"
-                />
-              ) : null}
-
-              <div className="space-y-1.5 p-4">
-                {highlight.label ? (
-                  <p className="text-primary text-[11px] font-bold tracking-[0.08em] uppercase">
-                    {highlight.label}
-                  </p>
-                ) : null}
-
-                {title ? (
-                  <p className="text-card-foreground text-sm font-semibold">
-                    {title}
-                  </p>
-                ) : null}
-
-                {highlight.note ? (
-                  <p className="text-muted-foreground text-sm leading-relaxed italic">
-                    &ldquo;{highlight.note}&rdquo;
-                    <span className="text-muted-foreground mt-1 block text-xs not-italic">
-                      — {curatorName}
-                    </span>
-                  </p>
-                ) : null}
-              </div>
-            </div>
-          );
-        })}
+      <div className="-mx-page-x px-page-x flex snap-x snap-mandatory scrollbar-none gap-3 overflow-x-auto pb-1">
+        {highlights.map((highlight) => (
+          <HighlightCard
+            key={highlight.id}
+            highlight={highlight}
+            curatorColor={curatorColor}
+          />
+        ))}
       </div>
     </section>
   );
