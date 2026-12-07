@@ -16,6 +16,7 @@ import {
   Check,
   Heart,
   Instagram,
+  PenLine,
   Share2,
   Sparkles,
 } from "lucide-react";
@@ -66,7 +67,6 @@ import {
 import { AddEventSheet } from "@/components/curators/add-event-sheet";
 import { AddPostSheet } from "@/components/curators/add-post-sheet";
 import { AddHighlightSheet } from "@/components/curators/add-highlight-sheet";
-import { EditProfileSheet } from "@/components/curators/edit-profile-sheet";
 import { BadgeCelebration } from "@/components/curators/badge-celebration";
 import { UnfollowSheet } from "@/components/curators/unfollow-sheet";
 import { EditorialCover } from "@/components/curators/editorial-cover";
@@ -189,7 +189,6 @@ export function CuratorPageClient({
       return next;
     });
   }
-  const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [showUnfollowConfirm, setShowUnfollowConfirm] = useState(false);
   const [followToast, setFollowToast] = useState<string | null>(null);
   const followButtonRef = useRef<HTMLButtonElement>(null);
@@ -503,7 +502,7 @@ export function CuratorPageClient({
           {canManage && !cover && (
             <button
               type="button"
-              onClick={() => setEditProfileOpen(true)}
+              onClick={() => router.push(`/curadoria/${curator.slug}/editar`)}
               className="absolute top-16 right-4 rounded-full bg-white/90 px-3.5 py-2 text-xs font-bold text-[#241F1C] shadow-sm focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
             >
               Adicionar capa
@@ -634,36 +633,51 @@ export function CuratorPageClient({
                 />
               </div>
               <div className="relative">
-                <button
-                  ref={followButtonRef}
-                  type="button"
-                  aria-label={
-                    followingQuery.data ? "Deixar de seguir" : "Seguir"
-                  }
-                  onClick={() => {
-                    if (followingQuery.data) {
-                      setShowUnfollowConfirm(true);
-                      return;
+                {canManage ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      router.push(`/curadoria/${curator.slug}/editar`)
                     }
-                    followMutation.mutate(true);
-                  }}
-                  className={cn(
-                    "flex h-11 items-center gap-1.5 rounded-full px-5 text-sm font-bold transition-colors focus-visible:ring-2 focus-visible:ring-[#241F1C] focus-visible:outline-none",
-                    followingQuery.data
-                      ? "border border-[#241F1C] bg-transparent text-[#241F1C]"
-                      : "bg-[#241F1C] text-white",
-                  )}
-                >
-                  {followingQuery.data && <Check className="size-4" />}
-                  {followingQuery.data ? "Seguindo" : "Seguir"}
-                </button>
-                <UnfollowSheet
-                  open={showUnfollowConfirm}
-                  name={firstName(displayName)}
-                  triggerRef={followButtonRef}
-                  onClose={() => setShowUnfollowConfirm(false)}
-                  onConfirm={() => followMutation.mutate(false)}
-                />
+                    className="flex h-11 items-center gap-1.5 rounded-full border border-[#241F1C] bg-transparent px-5 text-sm font-bold text-[#241F1C] transition-colors focus-visible:ring-2 focus-visible:ring-[#241F1C] focus-visible:outline-none"
+                  >
+                    <PenLine className="size-4" />
+                    Editar perfil
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      ref={followButtonRef}
+                      type="button"
+                      aria-label={
+                        followingQuery.data ? "Deixar de seguir" : "Seguir"
+                      }
+                      onClick={() => {
+                        if (followingQuery.data) {
+                          setShowUnfollowConfirm(true);
+                          return;
+                        }
+                        followMutation.mutate(true);
+                      }}
+                      className={cn(
+                        "flex h-11 items-center gap-1.5 rounded-full px-5 text-sm font-bold transition-colors focus-visible:ring-2 focus-visible:ring-[#241F1C] focus-visible:outline-none",
+                        followingQuery.data
+                          ? "border border-[#241F1C] bg-transparent text-[#241F1C]"
+                          : "bg-[#241F1C] text-white",
+                      )}
+                    >
+                      {followingQuery.data && <Check className="size-4" />}
+                      {followingQuery.data ? "Seguindo" : "Seguir"}
+                    </button>
+                    <UnfollowSheet
+                      open={showUnfollowConfirm}
+                      name={firstName(displayName)}
+                      triggerRef={followButtonRef}
+                      onClose={() => setShowUnfollowConfirm(false)}
+                      onConfirm={() => followMutation.mutate(false)}
+                    />
+                  </>
+                )}
               </div>
             </div>
           </section>
@@ -839,21 +853,40 @@ export function CuratorPageClient({
               <h2 className="text-xl font-extrabold tracking-tight text-[#241F1C]">
                 Sobre
               </h2>
-              <p className="text-sm leading-relaxed whitespace-pre-line text-[#6B625B]">
-                {about}
-              </p>
-              {areas.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {areas.map((area) => (
-                    <span
-                      key={area}
-                      className="inline-flex h-8 items-center rounded-full bg-white px-3 text-xs font-semibold text-[#241F1C]"
-                    >
-                      {area}
-                    </span>
-                  ))}
-                </div>
-              )}
+              <div className="rounded-3xl bg-white p-5">
+                {/* shortcut: parágrafos ficam no mesmo <p> (whitespace-pre-line),
+                    a linha em branco do \n\n aproxima o espaçamento de 12px em
+                    vez de <p> por parágrafo; troque se a medição de 6 linhas
+                    precisar ser exata por parágrafo */}
+                <ExpandableText
+                  text={about}
+                  maxLines={6}
+                  className="text-sm leading-relaxed whitespace-pre-line text-[#6B625B]"
+                />
+                {areas.length > 0 && (
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {areas.map((area) => (
+                      <span
+                        key={area}
+                        className="inline-flex h-8 items-center rounded-full bg-[#F6F2EC] px-3 text-xs font-semibold text-[#241F1C]"
+                      >
+                        {area}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {instagramHandle && (
+                  <a
+                    href={`https://instagram.com/${instagramHandle.replace(/^@/, "")}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-[#241F1C] hover:underline focus-visible:ring-2 focus-visible:ring-[#241F1C] focus-visible:outline-none"
+                  >
+                    <Instagram className="size-3.5" />
+                    {instagramHandle}
+                  </a>
+                )}
+              </div>
             </section>
           )}
         </div>
@@ -864,6 +897,10 @@ export function CuratorPageClient({
           <CuratorFab
             color={curatorColor}
             onSelect={(action) => {
+              if (action === "profile") {
+                router.push(`/curadoria/${curator.slug}/editar`);
+                return;
+              }
               setEditingEvent(null);
               setEditingPost(null);
               setEditingHighlight(null);
@@ -896,11 +933,6 @@ export function CuratorPageClient({
             }}
             collaboratorId={curator.id}
             initialData={editingHighlight ?? undefined}
-          />
-          <EditProfileSheet
-            open={editProfileOpen}
-            onClose={() => setEditProfileOpen(false)}
-            curator={curator}
           />
         </>
       )}

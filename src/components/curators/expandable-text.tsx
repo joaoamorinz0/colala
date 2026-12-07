@@ -11,9 +11,11 @@ import { cn } from "@/lib/utils";
 export function ExpandableText({
   text,
   className,
+  maxLines = 3,
 }: {
   text: string;
   className?: string;
+  maxLines?: number;
 }) {
   const ref = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -42,7 +44,11 @@ export function ExpandableText({
 
   return (
     <div>
-      <p ref={ref} className={cn(!expanded && "line-clamp-3", className)}>
+      <p
+        ref={ref}
+        className={cn(!expanded && "line-clamp-3 overflow-hidden", className)}
+        style={!expanded ? { WebkitLineClamp: maxLines } : undefined}
+      >
         {text}
       </p>
       {overflowing && (
