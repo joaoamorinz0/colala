@@ -3,21 +3,26 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { Sparkles } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { SECTION_GAP } from "@/constants/design";
-import { fetchActiveCurators } from "@/services/curators.service";
+import { fetchCuratorsWithUpdates } from "@/services/curators.service";
 
 /**
  * Seção "Curadores" do Discover: avatares circulares clicáveis para
  * /curadoria/[slug]. Loading/erro/empty tratados aqui para nunca travar
- * a página de Discover.
+ * a página de Discover. Ordenação: seguidas > com novidade > resto.
+ * Anel na cor_primaria quando há novidade.
  */
 export function CuratorsSection() {
   const curatorsQuery = useQuery({
     queryKey: ["discover-curators"],
-    queryFn: fetchActiveCurators,
+    queryFn: fetchCuratorsWithUpdates,
   });
 
-  const curators = curatorsQuery.data ?? [];
+  const curators = [...(curatorsQuery.data ?? [])].sort((a, b) => {
+    const rank = (c: typeof a) => (c.is_following ? 0 : c.has_new ? 1 : 2);
+    return rank(a) - rank(b);
+  });
 
   if (
     curatorsQuery.isLoading ||
@@ -50,7 +55,17 @@ export function CuratorsSection() {
                 href={`/curadoria/${curator.slug}`}
                 className="flex w-16 shrink-0 flex-col items-center gap-1.5 text-center"
               >
-                <div className="border-border bg-muted text-muted-foreground flex size-14 items-center justify-center overflow-hidden rounded-full border text-sm font-bold">
+                <div
+                  className={cn(
+                    "bg-muted text-muted-foreground flex size-14 items-center justify-center overflow-hidden rounded-full text-sm font-bold",
+                    curator.has_new ? "border-2" : "border-border border",
+                  )}
+                  style={
+                    curator.has_new
+                      ? { borderColor: curator.cor_primaria || undefined }
+                      : undefined
+                  }
+                >
                   {avatar ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img

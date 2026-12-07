@@ -672,6 +672,45 @@ export async function updateCollaboratorProfile(
   if (error) throw new Error(`Erro ao atualizar perfil: ${error.message}`);
 }
 
+export type CuratorWithUpdates = Collaborator & {
+  has_new: boolean;
+  is_following: boolean;
+};
+
+/**
+ * Curadorias ativas cruzadas com `curators_with_updates()` (novidade/segue).
+ * Se a RPC falhar (ex. deslogado sem permissão), cai para a lista simples
+ * sem anéis, sem lançar erro.
+ */
+export async function fetchCuratorsWithUpdates(): Promise<
+  CuratorWithUpdates[]
+> {
+  const curators = await fetchActiveCurators();
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) {
+    return curators.map((c) => ({ ...c, has_new: false, is_following: false }));
+  }
+  const { data, error } = await supabase.rpc("curators_with_updates");
+  if (error || !data) {
+    if (error) console.error("[curators] curators_with_updates error:", error);
+    return curators.map((c) => ({ ...c, has_new: false, is_following: false }));
+  }
+  const byId = new Map(
+    (
+      data as Array<{
+        collaborator_id: string;
+        has_new: boolean;
+        is_following: boolean;
+      }>
+    ).map((row) => [row.collaborator_id, row]),
+  );
+  return curators.map((c) => ({
+    ...c,
+    has_new: byId.get(c.id)?.has_new ?? false,
+    is_following: byId.get(c.id)?.is_following ?? false,
+  }));
+}
+
 export type CuratorContributor = { name: string | null };
 
 /** Membros colaboradores (role=contributor) para créditos no rodapé. */
