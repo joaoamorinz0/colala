@@ -142,16 +142,34 @@ interface EventFormProps {
   initialData?: Event;
   onSubmit: (data: EventFormSubmitPayload) => Promise<void>;
   isLoading?: boolean;
+  /**
+   * "curator": usado pela curadora no FAB — esconde seletor de
+   * colaborador e status de publicação (sempre publica), e sobe a capa
+   * para o bucket `curators/{fixedCollaboratorId}/`.
+   */
+  mode?: "admin" | "curator";
+  fixedCollaboratorId?: string;
+  submitLabel?: string;
 }
 
 export function EventForm({
   initialData,
   onSubmit,
   isLoading,
+  mode = "admin",
+  fixedCollaboratorId,
+  submitLabel,
 }: EventFormProps) {
-  const [formData, setFormData] = useState<EventFormState>(() =>
-    buildInitialState(initialData),
-  );
+  const isCuratorMode = mode === "curator";
+  const [formData, setFormData] = useState<EventFormState>(() => ({
+    ...buildInitialState(initialData),
+    ...(isCuratorMode
+      ? {
+          collaborator_id: fixedCollaboratorId ?? "",
+          status: "published" as const,
+        }
+      : {}),
+  }));
   const [coverImage, setCoverImage] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [existingCoverImage, setExistingCoverImage] = useState<string | null>(
@@ -325,7 +343,14 @@ export function EventForm({
         setUploadingImage(true);
         const client = createSupabaseBrowserClient();
         if (!client) throw new Error("Supabase não configurado");
-        coverImageUrl = await uploadImage(client, coverImage);
+        coverImageUrl = isCuratorMode
+          ? await uploadImage(
+              client,
+              coverImage,
+              "curators",
+              fixedCollaboratorId,
+            )
+          : await uploadImage(client, coverImage);
       }
 
       const isPlaceMode = formData.locationMode === "place";
@@ -336,7 +361,9 @@ export function EventForm({
         cover_image: coverImageUrl || null,
         category_id: formData.category_id,
         place_id: isPlaceMode ? formData.place_id : null,
-        collaborator_id: formData.collaborator_id || null,
+        collaborator_id: isCuratorMode
+          ? (fixedCollaboratorId ?? null)
+          : formData.collaborator_id || null,
         location_name: isPlaceMode
           ? null
           : formData.location_name.trim() || null,
@@ -374,11 +401,16 @@ export function EventForm({
         website: formData.website.trim() || null,
         phone: formData.phone.trim() || null,
         additional_info: formData.additional_info.trim() || null,
-        status: formData.status,
+        status: isCuratorMode ? "published" : formData.status,
       };
 
       await onSubmit(payload);
-      toast.show("Evento salvo com sucesso.", "success");
+      toast.show(
+        isCuratorMode
+          ? "Publicado! Seus seguidores vão ver nas novidades."
+          : "Evento salvo com sucesso.",
+        "success",
+      );
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Erro ao processar formulário";
@@ -743,27 +775,29 @@ export function EventForm({
         </div>
 
         {/* Colaborador / Curadoria */}
-        <div className="border-border mt-6 mb-4 border-t pt-4">
-          <label className="text-foreground block text-sm font-medium">
-            Colaborador / Curadoria
-          </label>
-          <select
-            name="collaborator_id"
-            value={formData.collaborator_id}
-            onChange={handleChange}
-            className={`${inputClassName} mt-2`}
-          >
-            <option value="">Nenhum</option>
-            {collaborators.map((collaborator) => (
-              <option key={collaborator.id} value={collaborator.id}>
-                {collaborator.nome}
-              </option>
-            ))}
-          </select>
-          <p className="text-muted-foreground mt-1 text-xs">
-            Opcional — exibe a curadoria do evento na página pública.
-          </p>
-        </div>
+        {!isCuratorMode && (
+          <div className="border-border mt-6 mb-4 border-t pt-4">
+            <label className="text-foreground block text-sm font-medium">
+              Colaborador / Curadoria
+            </label>
+            <select
+              name="collaborator_id"
+              value={formData.collaborator_id}
+              onChange={handleChange}
+              className={`${inputClassName} mt-2`}
+            >
+              <option value="">Nenhum</option>
+              {collaborators.map((collaborator) => (
+                <option key={collaborator.id} value={collaborator.id}>
+                  {collaborator.nome}
+                </option>
+              ))}
+            </select>
+            <p className="text-muted-foreground mt-1 text-xs">
+              Opcional — exibe a curadoria do evento na página pública.
+            </p>
+          </div>
+        )}
 
         {/* Organizador */}
         <div className="border-border mt-6 mb-4 grid grid-cols-1 gap-4 border-t pt-4 md:grid-cols-2">
@@ -824,30 +858,32 @@ export function EventForm({
         </div>
 
         {/* Status de publicação */}
-        <div className="border-border mt-6 mb-4 border-t pt-4">
-          <label className="text-foreground block text-sm font-medium">
-            Publicação
-          </label>
-          <div className="mt-2 flex gap-2">
-            {(["draft", "published"] as const).map((status) => (
-              <button
-                key={status}
-                type="button"
-                onClick={() => setFormData((prev) => ({ ...prev, status }))}
-                className={`flex-1 rounded-lg border px-4 py-2 text-sm font-medium transition-colors ${
-                  formData.status === status
-                    ? "border-primary bg-primary/10 text-primary"
-                    : "border-border text-muted-foreground hover:bg-muted"
-                }`}
-              >
-                {status === "draft" ? "Rascunho" : "Publicado"}
-              </button>
-            ))}
+        {!isCuratorMode && (
+          <div className="border-border mt-6 mb-4 border-t pt-4">
+            <label className="text-foreground block text-sm font-medium">
+              Publicação
+            </label>
+            <div className="mt-2 flex gap-2">
+              {(["draft", "published"] as const).map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => setFormData((prev) => ({ ...prev, status }))}
+                  className={`flex-1 rounded-lg border px-4 py-2 text-sm font-medium transition-colors ${
+                    formData.status === status
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border text-muted-foreground hover:bg-muted"
+                  }`}
+                >
+                  {status === "draft" ? "Rascunho" : "Publicado"}
+                </button>
+              ))}
+            </div>
+            <p className="text-muted-foreground mt-1 text-xs">
+              Eventos publicados aparecem na listagem pública.
+            </p>
           </div>
-          <p className="text-muted-foreground mt-1 text-xs">
-            Eventos publicados aparecem na listagem pública.
-          </p>
-        </div>
+        )}
 
         {/* Submit */}
         <div className="mt-8 flex gap-3">
@@ -862,7 +898,7 @@ export function EventForm({
                 Processando...
               </>
             ) : (
-              "Salvar Evento"
+              (submitLabel ?? "Salvar Evento")
             )}
           </button>
         </div>

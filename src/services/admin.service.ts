@@ -259,9 +259,10 @@ export async function uploadImage(
   client: SupabaseBrowserClient,
   file: File,
   bucket: string = "places",
+  folder?: string,
 ): Promise<string> {
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
-  const fileName = `${bucket}/${Date.now()}-${safeName}`;
+  const fileName = `${folder ?? bucket}/${Date.now()}-${safeName}`;
   const { error, data } = await client.storage
     .from(bucket)
     .upload(fileName, file, {

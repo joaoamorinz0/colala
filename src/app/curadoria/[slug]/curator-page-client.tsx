@@ -43,6 +43,12 @@ import {
 } from "@/services/curators.service";
 import { addEventWantToGo } from "@/services/plans.service";
 import { HighlightsCarousel } from "./highlights-carousel";
+import { useCuratorPermission } from "@/hooks/use-curator-permission";
+import {
+  CuratorFab,
+  type CuratorFabAction,
+} from "@/components/curators/curator-fab";
+import { AddEventSheet } from "@/components/curators/add-event-sheet";
 
 type CuratorPageClientProps = {
   curator: Collaborator;
@@ -104,6 +110,8 @@ export function CuratorPageClient({
   const [agendaFilter, setAgendaFilter] = useState<
     "semana" | "proximas" | "gratis"
   >("proximas");
+  const { canManage } = useCuratorPermission(curator.id);
+  const [activeSheet, setActiveSheet] = useState<CuratorFabAction | null>(null);
 
   const displayName = curator.name ?? curator.nome ?? "Curadoria";
   const cover = curator.cover_image || curator.avatar_url || curator.logo_url;
@@ -528,6 +536,18 @@ export function CuratorPageClient({
           )}
         </div>
       </div>
+
+      {canManage && (
+        <>
+          <CuratorFab color={curatorColor} onSelect={setActiveSheet} />
+          <AddEventSheet
+            open={activeSheet === "event"}
+            onClose={() => setActiveSheet(null)}
+            collaboratorId={curator.id}
+          />
+        </>
+      )}
+
       <Navbar />
     </div>
   );

@@ -22,6 +22,12 @@ import {
   type CuratorActivityItem,
 } from "@/services/curators.service";
 import { deleteEvent } from "@/services/events.service";
+import {
+  CuratorFab,
+  type CuratorFabAction,
+} from "@/components/curators/curator-fab";
+import { AddEventSheet } from "@/components/curators/add-event-sheet";
+import type { Event } from "@/types/event";
 
 type PainelClientProps = {
   curator: Collaborator;
@@ -99,6 +105,19 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
   const curatorColor = curator.cor_primaria || "#E07455";
   const greetingName = firstName(profile?.name ?? userName ?? "");
   const publicUrl = `/curadoria/${curator.slug}`;
+
+  const [activeSheet, setActiveSheet] = useState<CuratorFabAction | null>(null);
+  const [editingEvent, setEditingEvent] = useState<Event | null>(null);
+
+  function handleFabSelect(action: CuratorFabAction) {
+    setEditingEvent(null);
+    setActiveSheet(action);
+  }
+
+  function closeSheets() {
+    setActiveSheet(null);
+    setEditingEvent(null);
+  }
 
   const weeklyStatsQuery = useQuery({
     queryKey: ["curator-weekly-stats", curator.id],
@@ -383,6 +402,13 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
               status: event.status === "published" ? "publicado" : "rascunho",
             }))}
             onDelete={(id) => deleteEventMutation.mutate(id)}
+            onEdit={(id) => {
+              const event = (eventsQuery.data ?? []).find((e) => e.id === id);
+              if (event) {
+                setEditingEvent(event);
+                setActiveSheet("event");
+              }
+            }}
           />
 
           <ContentSubsection
@@ -421,6 +447,16 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
           />
         </section>
       </div>
+
+      <CuratorFab color={curatorColor} onSelect={handleFabSelect} />
+
+      <AddEventSheet
+        open={activeSheet === "event"}
+        onClose={closeSheets}
+        collaboratorId={curator.id}
+        initialData={editingEvent ?? undefined}
+      />
+
       <Navbar />
     </div>
   );
@@ -484,6 +520,8 @@ function ContentSubsection({
   emptyLabel,
   items,
   onDelete,
+  onEdit,
+  onHighlight,
 }: {
   title: string;
   isLoading: boolean;
@@ -492,6 +530,8 @@ function ContentSubsection({
   emptyLabel: string;
   items: ContentItem[];
   onDelete: (id: string) => void;
+  onEdit?: (id: string) => void;
+  onHighlight?: (id: string) => void;
 }) {
   return (
     <div className="space-y-2">
@@ -521,6 +561,8 @@ function ContentSubsection({
               key={item.id}
               item={item}
               onDelete={() => onDelete(item.id)}
+              onEdit={onEdit ? () => onEdit(item.id) : undefined}
+              onHighlight={onHighlight ? () => onHighlight(item.id) : undefined}
             />
           ))}
         </div>
@@ -532,9 +574,13 @@ function ContentSubsection({
 function ContentRow({
   item,
   onDelete,
+  onEdit,
+  onHighlight,
 }: {
   item: ContentItem;
   onDelete: () => void;
+  onEdit?: () => void;
+  onHighlight?: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -568,18 +614,31 @@ function ContentRow({
         </button>
         {menuOpen && (
           <div className="absolute right-0 z-10 mt-1 w-36 overflow-hidden rounded-[12px] bg-white text-sm shadow-lg">
-            {/* TODO: ligar Editar/Destacar ao FAB/formulários na próxima etapa */}
             <button
               type="button"
-              disabled
-              className="block w-full px-3 py-2 text-left text-[#6B625B] opacity-50"
+              disabled={!onEdit}
+              onClick={() => {
+                setMenuOpen(false);
+                onEdit?.();
+              }}
+              className={cn(
+                "block w-full px-3 py-2 text-left text-[#241F1C]",
+                !onEdit && "text-[#6B625B] opacity-50",
+              )}
             >
               Editar
             </button>
             <button
               type="button"
-              disabled
-              className="block w-full px-3 py-2 text-left text-[#6B625B] opacity-50"
+              disabled={!onHighlight}
+              onClick={() => {
+                setMenuOpen(false);
+                onHighlight?.();
+              }}
+              className={cn(
+                "block w-full px-3 py-2 text-left text-[#241F1C]",
+                !onHighlight && "text-[#6B625B] opacity-50",
+              )}
             >
               Destacar
             </button>
