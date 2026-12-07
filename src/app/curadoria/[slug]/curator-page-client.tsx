@@ -50,6 +50,7 @@ import {
 } from "@/components/curators/curator-fab";
 import { AddEventSheet } from "@/components/curators/add-event-sheet";
 import { AddPostSheet } from "@/components/curators/add-post-sheet";
+import { AddHighlightSheet } from "@/components/curators/add-highlight-sheet";
 
 type CuratorPageClientProps = {
   curator: Collaborator;
@@ -548,6 +549,11 @@ export function CuratorPageClient({
           />
           <AddPostSheet
             open={activeSheet === "post"}
+            onClose={() => setActiveSheet(null)}
+            collaboratorId={curator.id}
+          />
+          <AddHighlightSheet
+            open={activeSheet === "highlight"}
             onClose={() => setActiveSheet(null)}
             collaboratorId={curator.id}
           />

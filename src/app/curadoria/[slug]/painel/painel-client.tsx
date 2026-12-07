@@ -29,7 +29,9 @@ import {
 } from "@/components/curators/curator-fab";
 import { AddEventSheet } from "@/components/curators/add-event-sheet";
 import { AddPostSheet } from "@/components/curators/add-post-sheet";
+import { AddHighlightSheet } from "@/components/curators/add-highlight-sheet";
 import type { Event } from "@/types/event";
+import type { CuratorHighlight } from "@/types/curator-highlight";
 
 type PainelClientProps = {
   curator: Collaborator;
@@ -111,10 +113,21 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
   const [activeSheet, setActiveSheet] = useState<CuratorFabAction | null>(null);
   const [editingEvent, setEditingEvent] = useState<Event | null>(null);
   const [editingPost, setEditingPost] = useState<CuratorPost | null>(null);
+  const [editingHighlight, setEditingHighlight] =
+    useState<CuratorHighlight | null>(null);
+  const [highlightTarget, setHighlightTarget] = useState<
+    { kind: "event" | "post"; id: string } | undefined
+  >(undefined);
+  const [highlightDefaultUntil, setHighlightDefaultUntil] = useState<
+    Date | undefined
+  >(undefined);
 
   function handleFabSelect(action: CuratorFabAction) {
     setEditingEvent(null);
     setEditingPost(null);
+    setEditingHighlight(null);
+    setHighlightTarget(undefined);
+    setHighlightDefaultUntil(undefined);
     setActiveSheet(action);
   }
 
@@ -122,6 +135,9 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
     setActiveSheet(null);
     setEditingEvent(null);
     setEditingPost(null);
+    setEditingHighlight(null);
+    setHighlightTarget(undefined);
+    setHighlightDefaultUntil(undefined);
   }
 
   const weeklyStatsQuery = useQuery({
@@ -323,14 +339,19 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
             <p className="text-sm text-[#6B625B]">
               Quem te segue costuma abrir sexta à tarde. Escolhe 2 ou 3 rolês?
             </p>
-            {/* TODO: ligar ao formulário de destaque na próxima etapa (3B parte 2) */}
-            <Link
-              href={`${publicUrl}/painel#destaques` as never}
+            <button
+              type="button"
+              onClick={() => {
+                setEditingHighlight(null);
+                setHighlightTarget(undefined);
+                setHighlightDefaultUntil(sunday);
+                setActiveSheet("highlight");
+              }}
               className="inline-flex h-10 items-center rounded-full px-4 text-sm font-semibold text-white"
               style={{ backgroundColor: curatorColor }}
             >
               Montar seleção
-            </Link>
+            </button>
           </section>
         )}
 
@@ -414,6 +435,12 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
                 setActiveSheet("event");
               }
             }}
+            onHighlight={(id) => {
+              setEditingHighlight(null);
+              setHighlightDefaultUntil(undefined);
+              setHighlightTarget({ kind: "event", id });
+              setActiveSheet("highlight");
+            }}
           />
 
           <ContentSubsection
@@ -434,6 +461,12 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
                 setEditingPost(post);
                 setActiveSheet("post");
               }
+            }}
+            onHighlight={(id) => {
+              setEditingHighlight(null);
+              setHighlightDefaultUntil(undefined);
+              setHighlightTarget({ kind: "post", id });
+              setActiveSheet("highlight");
             }}
           />
 
@@ -456,6 +489,17 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
                 : "oculto",
             }))}
             onDelete={(id) => deleteHighlightMutation.mutate(id)}
+            onEdit={(id) => {
+              const highlight = (highlightsQuery.data ?? []).find(
+                (h) => h.id === id,
+              );
+              if (highlight) {
+                setEditingHighlight(highlight);
+                setHighlightTarget(undefined);
+                setHighlightDefaultUntil(undefined);
+                setActiveSheet("highlight");
+              }
+            }}
           />
         </section>
       </div>
@@ -474,6 +518,15 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
         onClose={closeSheets}
         collaboratorId={curator.id}
         initialData={editingPost ?? undefined}
+      />
+
+      <AddHighlightSheet
+        open={activeSheet === "highlight"}
+        onClose={closeSheets}
+        collaboratorId={curator.id}
+        initialData={editingHighlight ?? undefined}
+        defaultTarget={highlightTarget}
+        defaultVisibleUntil={highlightDefaultUntil}
       />
 
       <Navbar />
