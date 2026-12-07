@@ -39,16 +39,11 @@ export default async function CuratorPainelPage({ params }: PainelPageProps) {
     );
   }
 
-  const [{ data: myCurations }, { data: isAdmin }] = await Promise.all([
-    supabase.rpc("my_curations"),
-    supabase.rpc("is_admin"),
-  ]);
+  const { data: myCurations } = await supabase.rpc("my_curations");
 
-  const canManage =
-    Boolean(isAdmin) ||
-    (myCurations ?? []).some(
-      (c: { collaborator_id: string }) => c.collaborator_id === curator.id,
-    );
+  const canManage = (myCurations ?? []).some(
+    (c: { collaborator_id: string }) => c.collaborator_id === curator.id,
+  );
 
   if (!canManage) {
     redirect(`/curadoria/${decodedSlug}`);

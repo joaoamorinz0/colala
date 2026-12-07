@@ -4,25 +4,25 @@ import { useQuery } from "@tanstack/react-query";
 import { useSupabase } from "@/providers/supabase-provider";
 import { fetchMyCurations } from "@/services/curators.service";
 
-/** Se o usuário logado pode editar esta curadoria (owner/editor da curadoria ou admin). */
+/**
+ * Se o usuário logado pode editar esta curadoria: só owner/editor dela
+ * mesma (`my_curations()`), nunca por ser admin — admin edita pelo
+ * painel /admin, não pelo FAB da página pública.
+ */
 export function useCuratorPermission(collaboratorId: string) {
   const { client, user } = useSupabase();
 
   const query = useQuery({
-    queryKey: ["curator-permission", collaboratorId, user?.id],
+    queryKey: ["my-curations", user?.id],
     queryFn: async () => {
-      if (!client || !user) return false;
-      const [curations, adminRes] = await Promise.all([
-        fetchMyCurations(),
-        client.rpc("is_admin"),
-      ]);
-      const isAdmin = Boolean(adminRes.data);
-      return (
-        isAdmin || curations.some((c) => c.collaborator_id === collaboratorId)
-      );
+      if (!client || !user) return [];
+      return fetchMyCurations();
     },
-    enabled: Boolean(user),
+    enabled: Boolean(client) && Boolean(user),
   });
 
-  return { canManage: query.data ?? false, isLoading: query.isLoading };
+  const canManage =
+    query.data?.some((c) => c.collaborator_id === collaboratorId) ?? false;
+
+  return { canManage, isLoading: query.isLoading };
 }
