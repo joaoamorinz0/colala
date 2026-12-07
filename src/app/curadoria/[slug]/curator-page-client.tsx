@@ -29,7 +29,6 @@ import type { Collaborator } from "@/types/collaborator";
 import type { CuratorHighlight } from "@/types/curator-highlight";
 import type { Event } from "@/types/event";
 import {
-  fetchCuratorContributors,
   fetchCuratorPosts,
   fetchCuratorPublicStats,
   fetchCuratorUpdates,
@@ -276,11 +275,6 @@ export function CuratorPageClient({
     queryKey: ["curator-post-reactions", postIds],
     queryFn: () => fetchPostReactionCounts(postIds),
     enabled: postIds.length > 0,
-  });
-
-  const contributorsQuery = useQuery({
-    queryKey: ["curator-contributors", curator.id],
-    queryFn: () => fetchCuratorContributors(curator.id),
   });
 
   async function handleShare() {
@@ -656,30 +650,6 @@ export function CuratorPageClient({
                 </div>
               )}
             </section>
-          )}
-
-          {/* 10. Créditos */}
-          {(contributorsQuery.data ?? []).length > 0 && (
-            <footer className="space-y-1 border-t border-[#E3DACE] pt-4 text-center text-xs text-[#6B625B]">
-              {(contributorsQuery.data ?? []).map((contributor, idx) => (
-                <p key={idx}>
-                  Página construída com{" "}
-                  {contributor.username ? (
-                    <Link
-                      href={`/profile/${contributor.username}` as never}
-                      className="font-semibold text-[#241F1C] hover:underline"
-                    >
-                      {contributor.name}
-                    </Link>
-                  ) : (
-                    <span className="font-semibold text-[#241F1C]">
-                      {contributor.name}
-                    </span>
-                  )}
-                  {contributor.label ? ` · ${contributor.label}` : ""}
-                </p>
-              ))}
-            </footer>
           )}
         </div>
       </div>

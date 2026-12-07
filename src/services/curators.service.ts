@@ -742,26 +742,3 @@ export async function uploadCuratorImage(
     .getPublicUrl(data.path);
   return publicUrl.publicUrl;
 }
-
-export type CuratorContributor = {
-  name: string | null;
-  username: string | null;
-  avatar_url: string | null;
-  label: string | null;
-};
-
-/** Créditos da curadoria (via RPC `curator_credits`) para o rodapé. */
-export async function fetchCuratorContributors(
-  collaboratorId: string,
-): Promise<CuratorContributor[]> {
-  const supabase = createSupabaseBrowserClient();
-  if (!supabase) return [];
-  const { data, error } = await supabase.rpc("curator_credits", {
-    p_collaborator_id: collaboratorId,
-  });
-  if (error) {
-    console.error("[curators] curator_credits error:", error);
-    return [];
-  }
-  return (data ?? []) as CuratorContributor[];
-}
