@@ -1,9 +1,11 @@
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 import type { Collaborator } from "@/types/collaborator";
+import type { CuratorHighlight } from "@/types/curator-highlight";
 import type { Event } from "@/types/event";
 
 const COLLABORATORS_TABLE = "collaborators";
 const EVENTS_TABLE = "events";
+const CURATOR_HIGHLIGHTS_TABLE = "curator_highlights";
 
 const COLLABORATOR_COLUMNS = `
   id,
@@ -137,4 +139,43 @@ export async function fetchUpcomingEventsByCurator(
   }
 
   return (data ?? []) as unknown as Event[];
+}
+
+/** Destaques visíveis de uma curadoria, ordenados por sort_order. */
+export async function fetchVisibleHighlights(
+  collaboratorId: string,
+): Promise<CuratorHighlight[]> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return [];
+
+  const nowIso = new Date().toISOString();
+
+  const { data, error } = await supabase
+    .from(CURATOR_HIGHLIGHTS_TABLE)
+    .select(
+      `
+      id,
+      collaborator_id,
+      kind,
+      label,
+      note,
+      sort_order,
+      visible_from,
+      visible_until,
+      event:events(id, name, cover_image),
+      place:places(id, name, cover_image),
+      post:curator_posts(id, title, image_url)
+    `,
+    )
+    .eq("collaborator_id", collaboratorId)
+    .or(`visible_from.is.null,visible_from.lte.${nowIso}`)
+    .or(`visible_until.is.null,visible_until.gt.${nowIso}`)
+    .order("sort_order", { ascending: true });
+
+  if (error) {
+    console.error("[curators] fetch highlights error:", error);
+    return [];
+  }
+
+  return (data ?? []) as unknown as CuratorHighlight[];
 }

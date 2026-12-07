@@ -9,7 +9,9 @@ import { cn } from "@/lib/utils";
 import {
   fetchCuratorBySlug,
   fetchUpcomingEventsByCurator,
+  fetchVisibleHighlights,
 } from "@/services/curators.service";
+import { HighlightsCarousel } from "./highlights-carousel";
 
 type CuratorPageProps = {
   params: Promise<{ slug: string }>;
@@ -66,7 +68,10 @@ export default async function CuratorPage({ params }: CuratorPageProps) {
     notFound();
   }
 
-  const events = await fetchUpcomingEventsByCurator(curator.id);
+  const [events, highlights] = await Promise.all([
+    fetchUpcomingEventsByCurator(curator.id),
+    fetchVisibleHighlights(curator.id),
+  ]);
 
   const displayName = curator.name ?? curator.nome ?? "Curadoria";
   const cover = curator.cover_image || curator.avatar_url || curator.logo_url;
@@ -173,6 +178,8 @@ export default async function CuratorPage({ params }: CuratorPageProps) {
             </div>
           )}
         </section>
+
+        <HighlightsCarousel highlights={highlights} curatorName={displayName} />
 
         {/* Agenda */}
         <section className={SECTION_GAP}>
