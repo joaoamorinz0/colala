@@ -1,10 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CalendarPlus, NotebookPen, Plus, Sparkles, X } from "lucide-react";
+import {
+  CalendarPlus,
+  NotebookPen,
+  PenLine,
+  Plus,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export type CuratorFabAction = "event" | "post" | "highlight";
+export type CuratorFabAction = "event" | "post" | "highlight" | "profile";
 
 const MENU_ITEMS: Array<{
   key: CuratorFabAction;
@@ -29,6 +36,12 @@ const MENU_ITEMS: Array<{
     icon: Sparkles,
     title: "Destacar algo",
     description: "Evento, lugar ou recado",
+  },
+  {
+    key: "profile",
+    icon: PenLine,
+    title: "Editar perfil",
+    description: "foto, capa, apresentação",
   },
 ];
 

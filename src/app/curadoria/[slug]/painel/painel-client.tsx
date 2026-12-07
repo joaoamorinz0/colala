@@ -33,7 +33,6 @@ import {
 import { AddEventSheet } from "@/components/curators/add-event-sheet";
 import { AddPostSheet } from "@/components/curators/add-post-sheet";
 import { AddHighlightSheet } from "@/components/curators/add-highlight-sheet";
-import { EditProfileSheet } from "@/components/curators/edit-profile-sheet";
 import type { Event } from "@/types/event";
 import type { CuratorHighlight } from "@/types/curator-highlight";
 
@@ -125,7 +124,6 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
   const [highlightDefaultUntil, setHighlightDefaultUntil] = useState<
     Date | undefined
   >(undefined);
-  const [editingProfile, setEditingProfile] = useState(false);
 
   function handleFabSelect(action: CuratorFabAction) {
     setEditingEvent(null);
@@ -287,13 +285,12 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
             >
               Ver como visitante
             </Link>
-            <button
-              type="button"
-              onClick={() => setEditingProfile(true)}
+            <Link
+              href={`${publicUrl}/editar` as never}
               className="flex h-9 items-center rounded-full bg-white px-3.5 text-xs font-semibold text-[#241F1C]"
             >
               Editar perfil
-            </button>
+            </Link>
           </div>
         </section>
 
@@ -610,12 +607,6 @@ export function PainelClient({ curator, userName }: PainelClientProps) {
         initialData={editingHighlight ?? undefined}
         defaultTarget={highlightTarget}
         defaultVisibleUntil={highlightDefaultUntil}
-      />
-
-      <EditProfileSheet
-        open={editingProfile}
-        onClose={() => setEditingProfile(false)}
-        curator={curator}
       />
 
       <Navbar />
