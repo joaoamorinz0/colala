@@ -481,7 +481,13 @@ export function CuratorPageClient({
     <div className={cn(APP_SHELL, "relative min-h-dvh bg-[#F6F2EC]")}>
       <GoogleFontLoader fonts={[curator.font_family ?? undefined]} />
 
-      <div className="pb-[calc(var(--spacing-navbar)+env(safe-area-inset-bottom)+1.5rem)]">
+      <div
+        className={cn(
+          "pb-[calc(var(--spacing-navbar)+env(safe-area-inset-bottom)+1.5rem)]",
+          canManage &&
+            "pb-[calc(var(--spacing-navbar)+env(safe-area-inset-bottom)+96px)]",
+        )}
+      >
         {/* 1. Capa */}
         <section className="relative h-[320px] w-full overflow-hidden">
           {cover ? (
