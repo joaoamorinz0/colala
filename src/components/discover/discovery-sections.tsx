@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { BedDouble, Flame, MapPin, Star } from "lucide-react";
 import { HorizontalCard, PlacesCarouselSection } from "@/components/place";
 import { HomeEventsSection } from "@/components/events/home-events-section";
+import { CuratorsSection } from "@/components/discover/curators-section";
 import { LIST_STACK, SECTION_GAP } from "@/constants/design";
 import { calculateDistanceKm, type Coordinates } from "@/lib/distance";
 import type { Category } from "@/types/category";
@@ -135,6 +136,8 @@ export function DiscoverySections({
       />
 
       <HomeEventsSection />
+
+      <CuratorsSection />
 
       <PlacesCarouselSection
         title="Onde ficar"
