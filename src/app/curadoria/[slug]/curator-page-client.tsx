@@ -1221,7 +1221,7 @@ function PostReactionPill({
       }}
       disabled={mutation.isPending}
       className={cn(
-        "flex h-9 scale-100 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-transform duration-150 disabled:opacity-60",
+        "inline-flex h-9 shrink-0 scale-100 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition-transform duration-150 disabled:opacity-60",
         pulse && "scale-[1.05]",
         "focus-visible:ring-2 focus-visible:ring-[#241F1C] focus-visible:outline-none",
       )}
@@ -1235,8 +1235,16 @@ function PostReactionPill({
             }
       }
     >
-      <Icon className="size-4" style={{ color: isMine ? "#FFFFFF" : color }} />
-      {label} · {count}
+      <Icon
+        className="size-4 shrink-0"
+        style={{ color: isMine ? "#FFFFFF" : color }}
+      />
+      <span>{label}</span>
+      {count > 0 && (
+        <span className="tabular-nums" style={{ opacity: 0.7 }}>
+          {count}
+        </span>
+      )}
     </button>
   );
 }
@@ -1423,7 +1431,7 @@ function DiaryPostCard({
           className="text-sm leading-relaxed text-[#241F1C]"
         />
       )}
-      <div className="flex gap-2">
+      <div className="flex [scrollbar-width:none] gap-2 overflow-x-auto [&::-webkit-scrollbar]:hidden">
         <PostReactionPill
           postId={post.id}
           kind="amei"
