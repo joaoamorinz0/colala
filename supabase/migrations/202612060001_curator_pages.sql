@@ -37,9 +37,13 @@ language sql stable security definer set search_path = '' as $$
 $$;
 grant execute on function public.my_curations() to authenticated;
 
-create policy collaborator_members_public_read on public.collaborator_members
-  for select to anon, authenticated
-  using (exists (select 1 from public.collaborators c where c.id = collaborator_id and c.is_active));
+-- Só o próprio membro ou um admin pode ler a linha de vínculo (user_id é dado
+-- interno). my_curations() e is_curator_of() são security definer e não
+-- dependem desta policy, então o editor/dono continua enxergando suas
+-- permissões normalmente mesmo com a leitura pública removida.
+create policy collaborator_members_self_read on public.collaborator_members
+  for select to authenticated
+  using (user_id = (select auth.uid()) or (select public.is_admin()));
 create policy collaborator_members_admin_write on public.collaborator_members
   for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
 
