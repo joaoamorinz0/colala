@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Filter } from "lucide-react";
+import { Bell, Filter } from "lucide-react";
 import { AuthLayout } from "@/components/layout";
 import { CategoryChip } from "@/components/search/category-chip";
 import {
@@ -16,7 +16,11 @@ import type { Coordinates } from "@/lib/distance";
 import { cn } from "@/lib/utils";
 import { useSupabase } from "@/providers";
 import { categoriesService } from "@/services/categories";
-import { useSearchPlaces, useSearchProfiles, type SearchPlacesFilters } from "@/features/search";
+import {
+  useSearchPlaces,
+  useSearchProfiles,
+  type SearchPlacesFilters,
+} from "@/features/search";
 import { useDebouncedValue, useUserGeolocation } from "@/hooks";
 import type { Category } from "@/types/category";
 
@@ -164,19 +168,29 @@ export function DiscoverClient() {
         {/* Cabeçalho fixo acima da busca (aparece apenas no estado padrão) */}
         <div className="-mx-page-x bg-background/90 px-page-x sticky top-0 z-20 pt-3 pb-2 backdrop-blur-xl">
           {!hasActiveSearch ? (
-            <div className="pb-2">
-              <p className="text-muted-foreground text-[0.72rem] font-medium tracking-[0.02em]">
-                {getGreeting()}
-              </p>
+            <div className="flex items-start justify-between gap-3 pb-2">
+              <div className="min-w-0">
+                <p className="text-muted-foreground text-[0.72rem] font-medium tracking-[0.02em]">
+                  {getGreeting()}
+                </p>
 
-              <h1 className="text-foreground mt-1 text-[1.7rem] leading-[1.08] font-black tracking-[-0.06em]">
-                Pra onde vamos hoje?
-              </h1>
+                <h1 className="text-foreground mt-1 text-[1.7rem] leading-[1.08] font-black tracking-[-0.06em]">
+                  Pra onde vamos hoje?
+                </h1>
 
-              <p className="text-muted-foreground mt-1.5 max-w-[22rem] text-[0.78rem] leading-5">
-                O Google Maps mostra como chegar. O Colalá mostra onde vale a
-                pena ir.
-              </p>
+                <p className="text-muted-foreground mt-1.5 max-w-[22rem] text-[0.78rem] leading-5">
+                  O Google Maps mostra como chegar. O Colalá mostra onde vale a
+                  pena ir.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                aria-label="Notificações"
+                className="border-border bg-card text-card-foreground hover:bg-muted flex size-11 shrink-0 items-center justify-center rounded-full border shadow-[0_4px_16px_rgba(34,34,34,0.04)] transition-colors"
+              >
+                <Bell className="size-5" />
+              </button>
             </div>
           ) : null}
 

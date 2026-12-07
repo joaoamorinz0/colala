@@ -144,6 +144,74 @@ export async function fetchEvents(
   return (data ?? []) as unknown as Event[];
 }
 
+export type HappeningNowEvent = {
+  event: Event;
+  occurrenceEndsAt: string | null;
+  isAllDay: boolean;
+  label: "ao vivo" | "hoje";
+};
+
+/**
+ * Eventos acontecendo agora (events_happening_now RPC); se não houver
+ * nenhum, cai para events_today com etiqueta "hoje".
+ */
+export async function fetchHappeningNowEvents(): Promise<HappeningNowEvent[]> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return [];
+
+  async function loadOccurrences(
+    rpcName: "events_happening_now" | "events_today",
+  ) {
+    const { data, error } = await supabase!.rpc(rpcName);
+    if (error) {
+      console.error(`[events] ${rpcName} error:`, error);
+      return [];
+    }
+    return (data ?? []) as Array<{
+      event_id: string;
+      occurrence_starts_at: string | null;
+      occurrence_ends_at: string | null;
+      is_all_day: boolean;
+    }>;
+  }
+
+  let occurrences = await loadOccurrences("events_happening_now");
+  let label: "ao vivo" | "hoje" = "ao vivo";
+
+  if (occurrences.length === 0) {
+    occurrences = await loadOccurrences("events_today");
+    label = "hoje";
+  }
+
+  if (occurrences.length === 0) return [];
+
+  const eventIds = [...new Set(occurrences.map((item) => item.event_id))];
+
+  const { data, error } = await supabase
+    .from(EVENTS_TABLE)
+    .select(EVENT_COLUMNS)
+    .in("id", eventIds)
+    .eq("status", "published");
+
+  if (error) {
+    console.error("[events] fetch happening-now events error:", error);
+    return [];
+  }
+
+  const eventsById = new Map(
+    ((data ?? []) as unknown as Event[]).map((event) => [event.id, event]),
+  );
+
+  return occurrences
+    .filter((occurrence) => eventsById.has(occurrence.event_id))
+    .map((occurrence) => ({
+      event: eventsById.get(occurrence.event_id)!,
+      occurrenceEndsAt: occurrence.occurrence_ends_at,
+      isAllDay: occurrence.is_all_day,
+      label,
+    }));
+}
+
 export async function fetchEventById(id: string): Promise<Event | null> {
   const supabase = createSupabaseBrowserClient();
   if (!supabase) return null;
