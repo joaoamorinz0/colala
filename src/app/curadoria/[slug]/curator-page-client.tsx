@@ -51,6 +51,7 @@ import {
 import { AddEventSheet } from "@/components/curators/add-event-sheet";
 import { AddPostSheet } from "@/components/curators/add-post-sheet";
 import { AddHighlightSheet } from "@/components/curators/add-highlight-sheet";
+import { BadgeCelebration } from "@/components/curators/badge-celebration";
 
 type CuratorPageClientProps = {
   curator: Collaborator;
@@ -386,6 +387,11 @@ export function CuratorPageClient({
               {followingQuery.data ? "Seguindo" : "Seguir"}
             </button>
           </section>
+
+          <BadgeCelebration
+            collaboratorId={curator.id}
+            achieved={(progressQuery.data ?? 0) >= 3}
+          />
 
           {/* 4. Seu histórico com ela */}
           {showHistory && (
