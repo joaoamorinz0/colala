@@ -9,6 +9,7 @@ import {
   Bookmark,
   CalendarDays,
   Check,
+  Heart,
   Instagram,
   Share2,
   Sparkles,
@@ -18,6 +19,7 @@ import { EmptyState } from "@/components/layout";
 import { APP_SHELL, PAGE_X, SECTION_GAP } from "@/constants/design";
 import { cn } from "@/lib/utils";
 import { getFontOptionById } from "@/lib/font-catalog";
+import { getAccessibleBrandColor } from "@/lib/color-contrast";
 import { GoogleFontLoader } from "@/components/ui/google-font-loader";
 import { useSupabase } from "@/providers/supabase-provider";
 import {
@@ -162,6 +164,7 @@ export function CuratorPageClient({
   const about = curator.about || curator.bio;
   const areas = curator.areas ?? [];
   const curatorColor = curator.cor_primaria || "#E07455";
+  const reactionColor = getAccessibleBrandColor(curatorColor);
   const instagramHandle = toInstagramHandle(
     curator.instagram_url ?? curator.instagram ?? null,
   );
@@ -626,6 +629,7 @@ export function CuratorPageClient({
             setExpandedPostId={setExpandedPostId}
             redirectTo={redirectTo}
             canManage={canManage}
+            reactionColor={reactionColor}
           />
 
           {/* 9. Sobre */}
@@ -850,6 +854,12 @@ function estimateReadMinutes(body: string | null): number {
   return Math.max(1, Math.round(words / 200));
 }
 
+const reactionIcons = {
+  amei: Heart,
+  quero_ir: Bookmark,
+  fui: Check,
+} as const;
+
 function PostReactionPill({
   postId,
   kind,
@@ -857,6 +867,7 @@ function PostReactionPill({
   count,
   isMine,
   redirectTo,
+  color,
 }: {
   postId: string;
   kind: "amei" | "quero_ir" | "fui";
@@ -864,6 +875,7 @@ function PostReactionPill({
   count: number;
   isMine: boolean;
   redirectTo: string;
+  color: string;
 }) {
   const { client, user } = useSupabase();
   const router = useRouter();
@@ -909,6 +921,8 @@ function PostReactionPill({
     },
   });
 
+  const Icon = reactionIcons[kind];
+
   return (
     <button
       type="button"
@@ -921,12 +935,21 @@ function PostReactionPill({
       }}
       disabled={mutation.isPending}
       className={cn(
-        "h-9 scale-100 rounded-full px-3 text-xs font-semibold transition-transform duration-150 disabled:opacity-60",
+        "flex h-9 scale-100 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-transform duration-150 disabled:opacity-60",
         pulse && "scale-[1.05]",
-        isMine ? "bg-[#241F1C] text-white" : "bg-[#F6F2EC] text-[#241F1C]",
         "focus-visible:ring-2 focus-visible:ring-[#241F1C] focus-visible:outline-none",
       )}
+      style={
+        isMine
+          ? { backgroundColor: color, borderColor: color, color: "#FFFFFF" }
+          : {
+              backgroundColor: "transparent",
+              borderColor: color,
+              color: "#241F1C",
+            }
+      }
     >
+      <Icon className="size-4" style={{ color: isMine ? "#FFFFFF" : color }} />
       {label} · {count}
     </button>
   );
@@ -940,6 +963,7 @@ function DiarySection({
   setExpandedPostId,
   redirectTo,
   canManage,
+  reactionColor,
 }: {
   posts: CuratorPost[];
   reactions: Array<{
@@ -954,6 +978,7 @@ function DiarySection({
   setExpandedPostId: (id: string | null) => void;
   redirectTo: string;
   canManage: boolean;
+  reactionColor: string;
 }) {
   if (posts.length === 0) {
     if (!canManage) return null;
@@ -988,6 +1013,7 @@ function DiarySection({
           setExpandedPostId(expandedPostId === featured.id ? null : featured.id)
         }
         redirectTo={redirectTo}
+        reactionColor={reactionColor}
       />
 
       {rest.length > 0 && (
@@ -1017,6 +1043,7 @@ function FeaturedPostCard({
   expanded,
   onToggleExpand,
   redirectTo,
+  reactionColor,
 }: {
   post: CuratorPost;
   reaction:
@@ -1025,6 +1052,7 @@ function FeaturedPostCard({
   expanded: boolean;
   onToggleExpand: () => void;
   redirectTo: string;
+  reactionColor: string;
 }) {
   const minutes = estimateReadMinutes(post.body);
   const mine = reaction?.mine ?? [];
@@ -1075,6 +1103,7 @@ function FeaturedPostCard({
           count={reaction?.amei ?? 0}
           isMine={mine.includes("amei")}
           redirectTo={redirectTo}
+          color={reactionColor}
         />
         <PostReactionPill
           postId={post.id}
@@ -1083,6 +1112,7 @@ function FeaturedPostCard({
           count={reaction?.quero_ir ?? 0}
           isMine={mine.includes("quero_ir")}
           redirectTo={redirectTo}
+          color={reactionColor}
         />
         <PostReactionPill
           postId={post.id}
@@ -1091,6 +1121,7 @@ function FeaturedPostCard({
           count={reaction?.fui ?? 0}
           isMine={mine.includes("fui")}
           redirectTo={redirectTo}
+          color={reactionColor}
         />
       </div>
     </div>

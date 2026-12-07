@@ -14,6 +14,7 @@ import { addEventWantToGo } from "@/services/plans.service";
 import { useSupabase } from "@/providers/supabase-provider";
 import { getEventPriceLabel } from "@/lib/event-format";
 import { formatDayMonth } from "@/lib/event-format";
+import { getAccessibleBrandColor } from "@/lib/color-contrast";
 import type { Event } from "@/types/event";
 
 export type HighlightsCarouselProps = {
@@ -81,6 +82,7 @@ function HighlightCard({
     )?.want_to_go ?? 0;
 
   const [added, setAdded] = useState(false);
+  const wantToGoColor = getAccessibleBrandColor(curatorColor);
 
   const wantToGoMutation = useMutation({
     mutationFn: async () => {
@@ -164,7 +166,8 @@ function HighlightCard({
                 aria-label={added ? "Na sua lista" : "Quero ir"}
                 onClick={() => wantToGoMutation.mutate()}
                 disabled={wantToGoMutation.isPending || added}
-                className="inline-flex h-9 items-center gap-1 rounded-full bg-[#E07455] px-3.5 text-xs font-bold text-white focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:opacity-80"
+                style={{ backgroundColor: wantToGoColor }}
+                className="inline-flex h-9 items-center gap-1 rounded-full px-3.5 text-xs font-bold text-white focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:opacity-80"
               >
                 {added && <Check className="size-3.5" />}
                 {added ? "Na sua lista" : "Quero ir"}
