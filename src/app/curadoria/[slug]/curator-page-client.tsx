@@ -36,12 +36,17 @@ import type { Collaborator } from "@/types/collaborator";
 import type { CuratorHighlight } from "@/types/curator-highlight";
 import type { Event } from "@/types/event";
 import {
+  deleteCuratorHighlight,
+  deleteCuratorPost,
   fetchCuratorPostsPage,
   fetchCuratorPublicStats,
   fetchCuratorUpdates,
+  fetchEventInterestCounts,
   fetchIsFollowingCurator,
   fetchMyCuratorProgress,
   fetchPostReactionCounts,
+  fetchUpcomingEventsByCurator,
+  fetchVisibleHighlights,
   logCuratorView,
   markCuratorSeen,
   toggleCuratorFollow,
@@ -49,6 +54,9 @@ import {
   type CuratorPost,
 } from "@/services/curators.service";
 import { addEventWantToGo } from "@/services/plans.service";
+import { deleteEvent } from "@/services/events.service";
+import { ItemActionsMenu } from "@/components/curators/item-actions-menu";
+import { useDeferredDelete } from "@/hooks/use-deferred-delete";
 import { HighlightsCarousel } from "./highlights-carousel";
 import { useCuratorPermission } from "@/hooks/use-curator-permission";
 import {
@@ -164,6 +172,22 @@ export function CuratorPageClient({
   >("proximas");
   const { canManage } = useCuratorPermission(curator.id);
   const [activeSheet, setActiveSheet] = useState<CuratorFabAction | null>(null);
+  const [editingEvent, setEditingEvent] = useState<Event | null>(null);
+  const [editingPost, setEditingPost] = useState<CuratorPost | null>(null);
+  const [editingHighlight, setEditingHighlight] =
+    useState<CuratorHighlight | null>(null);
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
+  const { schedule } = useDeferredDelete();
+  function hideItem(id: string) {
+    setHiddenIds((prev) => new Set(prev).add(id));
+  }
+  function restoreItem(id: string) {
+    setHiddenIds((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  }
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [showUnfollowConfirm, setShowUnfollowConfirm] = useState(false);
   const [followToast, setFollowToast] = useState<string | null>(null);
@@ -288,6 +312,72 @@ export function CuratorPageClient({
     return a.is_new ? at - bt : bt - at;
   });
 
+  const eventsQuery = useQuery({
+    queryKey: ["curator-page-events", curator.id],
+    queryFn: () => fetchUpcomingEventsByCurator(curator.id),
+    initialData: initialEvents,
+  });
+
+  const highlightsQuery = useQuery({
+    queryKey: ["curator-page-highlights", curator.id],
+    queryFn: () => fetchVisibleHighlights(curator.id),
+    initialData: initialHighlights,
+  });
+
+  function handleDeleteEvent(id: string) {
+    schedule(id, {
+      hide: () => hideItem(id),
+      restore: () => restoreItem(id),
+      deleteFn: async () => {
+        await deleteEvent(id);
+        queryClient.invalidateQueries({
+          queryKey: ["curator-page-events", curator.id],
+        });
+        queryClient.invalidateQueries({
+          queryKey: ["curator-updates", curator.id],
+        });
+      },
+      message: "Evento excluído",
+    });
+  }
+
+  function handleDeletePost(id: string) {
+    schedule(id, {
+      hide: () => hideItem(id),
+      restore: () => restoreItem(id),
+      deleteFn: async () => {
+        await deleteCuratorPost(id);
+        queryClient.invalidateQueries({
+          queryKey: ["curator-posts", curator.id],
+        });
+        queryClient.invalidateQueries({
+          queryKey: ["curator-posts-featured", curator.id],
+        });
+        queryClient.invalidateQueries({
+          queryKey: ["curator-updates", curator.id],
+        });
+      },
+      message: "Publicação excluída",
+    });
+  }
+
+  function handleDeleteHighlight(id: string) {
+    schedule(id, {
+      hide: () => hideItem(id),
+      restore: () => restoreItem(id),
+      deleteFn: async () => {
+        await deleteCuratorHighlight(id);
+        queryClient.invalidateQueries({
+          queryKey: ["curator-page-highlights", curator.id],
+        });
+        queryClient.invalidateQueries({
+          queryKey: ["curator-updates", curator.id],
+        });
+      },
+      message: "Destaque excluído",
+    });
+  }
+
   const DIARY_PAGE_SIZE = 10;
 
   const featuredPostsQuery = useQuery({
@@ -345,11 +435,15 @@ export function CuratorPageClient({
         : undefined,
     event:
       update.kind === "event"
-        ? initialEvents.find((e) => e.id === update.item_id)
+        ? (eventsQuery.data ?? initialEvents).find(
+            (e) => e.id === update.item_id,
+          )
         : undefined,
     highlight:
       update.kind === "highlight"
-        ? initialHighlights.find((h) => h.id === update.item_id)
+        ? (highlightsQuery.data ?? initialHighlights).find(
+            (h) => h.id === update.item_id,
+          )
         : undefined,
   }));
 
@@ -383,13 +477,19 @@ export function CuratorPageClient({
   const showHistory = Boolean(user) && (progressQuery.data ?? 0) >= 1;
 
   const now = Date.now();
-  const filteredEvents = initialEvents.filter((event) => {
-    if (agendaFilter === "gratis") return Boolean(event.is_free);
-    const start = new Date(event.start_date).getTime();
-    const weekMs = 7 * 24 * 60 * 60 * 1000;
-    if (agendaFilter === "semana") return start - now <= weekMs;
-    return true;
-  });
+  const filteredEvents = (eventsQuery.data ?? initialEvents)
+    .filter((event) => !hiddenIds.has(event.id))
+    .filter((event) => {
+      if (agendaFilter === "gratis") return Boolean(event.is_free);
+      const start = new Date(event.start_date).getTime();
+      const weekMs = 7 * 24 * 60 * 60 * 1000;
+      if (agendaFilter === "semana") return start - now <= weekMs;
+      return true;
+    });
+
+  const visibleHighlights = (highlightsQuery.data ?? initialHighlights).filter(
+    (h) => !hiddenIds.has(h.id),
+  );
 
   return (
     <div className={cn(APP_SHELL, "relative min-h-dvh bg-[#F6F2EC]")}>
@@ -652,9 +752,15 @@ export function CuratorPageClient({
 
           {/* 6. Pra esse fim de semana */}
           <HighlightsCarousel
-            highlights={initialHighlights}
+            highlights={visibleHighlights}
             curatorName={displayName}
             curatorColor={curatorColor}
+            canManage={canManage}
+            onEdit={(highlight) => {
+              setEditingHighlight(highlight);
+              setActiveSheet("highlight");
+            }}
+            onDelete={(id) => handleDeleteHighlight(id)}
           />
 
           {/* 7. Agenda */}
@@ -699,6 +805,12 @@ export function CuratorPageClient({
                     event={event}
                     curatorColor={curatorColor}
                     editorialFontFamily={editorialFontFamily}
+                    canManage={canManage}
+                    onEdit={() => {
+                      setEditingEvent(event);
+                      setActiveSheet("event");
+                    }}
+                    onDelete={() => handleDeleteEvent(event.id)}
                   />
                 ))}
               </div>
@@ -713,8 +825,12 @@ export function CuratorPageClient({
 
           {/* 8. Diário */}
           <DiarySection
-            featuredPosts={featuredPostsQuery.data ?? []}
-            posts={postsQuery.data?.pages.flat() ?? []}
+            featuredPosts={(featuredPostsQuery.data ?? []).filter(
+              (p) => !hiddenIds.has(p.id),
+            )}
+            posts={(postsQuery.data?.pages.flat() ?? []).filter(
+              (p) => !hiddenIds.has(p.id),
+            )}
             reactions={reactionsQuery.data ?? []}
             editorialFontFamily={editorialFontFamily}
             redirectTo={redirectTo}
@@ -723,6 +839,11 @@ export function CuratorPageClient({
             hasNextPage={Boolean(postsQuery.hasNextPage)}
             isFetchingNextPage={postsQuery.isFetchingNextPage}
             fetchNextPage={() => postsQuery.fetchNextPage()}
+            onEdit={(post) => {
+              setEditingPost(post);
+              setActiveSheet("post");
+            }}
+            onDelete={(id) => handleDeletePost(id)}
           />
 
           {/* 9. Sobre */}
@@ -753,21 +874,41 @@ export function CuratorPageClient({
 
       {canManage && (
         <>
-          <CuratorFab color={curatorColor} onSelect={setActiveSheet} />
+          <CuratorFab
+            color={curatorColor}
+            onSelect={(action) => {
+              setEditingEvent(null);
+              setEditingPost(null);
+              setEditingHighlight(null);
+              setActiveSheet(action);
+            }}
+          />
           <AddEventSheet
             open={activeSheet === "event"}
-            onClose={() => setActiveSheet(null)}
+            onClose={() => {
+              setActiveSheet(null);
+              setEditingEvent(null);
+            }}
             collaboratorId={curator.id}
+            initialData={editingEvent ?? undefined}
           />
           <AddPostSheet
             open={activeSheet === "post"}
-            onClose={() => setActiveSheet(null)}
+            onClose={() => {
+              setActiveSheet(null);
+              setEditingPost(null);
+            }}
             collaboratorId={curator.id}
+            initialData={editingPost ?? undefined}
           />
           <AddHighlightSheet
             open={activeSheet === "highlight"}
-            onClose={() => setActiveSheet(null)}
+            onClose={() => {
+              setActiveSheet(null);
+              setEditingHighlight(null);
+            }}
             collaboratorId={curator.id}
+            initialData={editingHighlight ?? undefined}
           />
           <EditProfileSheet
             open={editProfileOpen}
@@ -887,10 +1028,16 @@ function AgendaEventCard({
   event,
   curatorColor,
   editorialFontFamily,
+  canManage,
+  onEdit,
+  onDelete,
 }: {
   event: Event;
   curatorColor: string;
   editorialFontFamily: string;
+  canManage?: boolean;
+  onEdit?: () => void;
+  onDelete?: () => void;
 }) {
   const { client, user } = useSupabase();
   const router = useRouter();
@@ -899,6 +1046,15 @@ function AgendaEventCard({
   const weekday = new Intl.DateTimeFormat("pt-BR", { weekday: "short" }).format(
     new Date(`${event.start_date}T12:00:00`),
   );
+
+  const interestQuery = useQuery({
+    queryKey: ["event-interest", event.id],
+    queryFn: () => fetchEventInterestCounts([event.id]),
+    enabled: Boolean(canManage),
+  });
+  const wantToGo =
+    interestQuery.data?.find((row) => row.event_id === event.id)?.want_to_go ??
+    0;
 
   const wantMutation = useMutation({
     mutationFn: async () => {
@@ -968,6 +1124,18 @@ function AgendaEventCard({
       >
         <Bookmark className="size-5" />
       </button>
+      {canManage && (
+        <ItemActionsMenu
+          buttonClassName="bg-[#F6F2EC] shadow-none"
+          onEdit={onEdit}
+          onDelete={() => onDelete?.()}
+          confirmMessage={
+            wantToGo > 0
+              ? `${wantToGo} pessoa${wantToGo === 1 ? "" : "s"} marcaram Quero ir. Excluir mesmo assim?`
+              : `Excluir "${event.name}"? Essa ação não pode ser desfeita.`
+          }
+        />
+      )}
     </div>
   );
 }
@@ -1084,6 +1252,8 @@ function DiarySection({
   hasNextPage,
   isFetchingNextPage,
   fetchNextPage,
+  onEdit,
+  onDelete,
 }: {
   featuredPosts: CuratorPost[];
   posts: CuratorPost[];
@@ -1101,6 +1271,8 @@ function DiarySection({
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   fetchNextPage: () => void;
+  onEdit?: (post: CuratorPost) => void;
+  onDelete?: (id: string) => void;
 }) {
   const sentinelRef = useRef<HTMLDivElement>(null);
 
@@ -1153,6 +1325,9 @@ function DiarySection({
             editorialFontFamily={editorialFontFamily}
             redirectTo={redirectTo}
             reactionColor={reactionColor}
+            canManage={canManage}
+            onEdit={onEdit ? () => onEdit(post) : undefined}
+            onDelete={onDelete ? () => onDelete(post.id) : undefined}
           />
         ))}
       </div>
@@ -1177,6 +1352,9 @@ function DiaryPostCard({
   editorialFontFamily,
   redirectTo,
   reactionColor,
+  canManage,
+  onEdit,
+  onDelete,
 }: {
   post: CuratorPost;
   pinned: boolean;
@@ -1185,6 +1363,9 @@ function DiaryPostCard({
   editorialFontFamily: string;
   redirectTo: string;
   reactionColor: string;
+  canManage?: boolean;
+  onEdit?: () => void;
+  onDelete?: () => void;
 }) {
   const mine = reaction?.mine ?? [];
 
@@ -1199,11 +1380,20 @@ function DiaryPostCard({
             ? new Date(post.published_at).toLocaleDateString("pt-BR")
             : ""}
         </p>
-        {pinned && (
-          <span className="rounded-full bg-[#F4EDE8] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[#6B625B] uppercase">
-            Fixado
-          </span>
-        )}
+        <div className="flex items-center gap-2">
+          {pinned && (
+            <span className="rounded-full bg-[#F4EDE8] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[#6B625B] uppercase">
+              Fixado
+            </span>
+          )}
+          {canManage && (
+            <ItemActionsMenu
+              buttonClassName="bg-[#F6F2EC] shadow-none"
+              onEdit={onEdit}
+              onDelete={() => onDelete?.()}
+            />
+          )}
+        </div>
       </div>
       <h3
         className="text-[18px] font-bold text-[#241F1C]"

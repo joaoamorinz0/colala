@@ -16,12 +16,16 @@ import { getEventPriceLabel } from "@/lib/event-format";
 import { formatDayMonth } from "@/lib/event-format";
 import { getAccessibleBrandColor } from "@/lib/color-contrast";
 import { EditorialCover } from "@/components/curators/editorial-cover";
+import { ItemActionsMenu } from "@/components/curators/item-actions-menu";
 import type { Event } from "@/types/event";
 
 export type HighlightsCarouselProps = {
   highlights: CuratorHighlight[];
   curatorName: string;
   curatorColor: string;
+  canManage?: boolean;
+  onEdit?: (highlight: CuratorHighlight) => void;
+  onDelete?: (id: string) => void;
 };
 
 function getHighlightImage(highlight: CuratorHighlight): string | null {
@@ -61,9 +65,15 @@ export function getDeadlineLabel(
 function HighlightCard({
   highlight,
   curatorColor,
+  canManage,
+  onEdit,
+  onDelete,
 }: {
   highlight: CuratorHighlight;
   curatorColor: string;
+  canManage?: boolean;
+  onEdit?: () => void;
+  onDelete?: () => void;
 }) {
   const router = useRouter();
   const { client, user } = useSupabase();
@@ -105,9 +115,17 @@ function HighlightCard({
   if (highlight.kind === "note") {
     return (
       <div
-        className="w-[250px] shrink-0 snap-start overflow-hidden rounded-[20px] p-5"
+        className="relative w-[250px] shrink-0 snap-start overflow-hidden rounded-[20px] p-5"
         style={{ backgroundColor: curatorColor }}
       >
+        {canManage && (
+          <ItemActionsMenu
+            className="absolute top-3 right-3"
+            onEdit={onEdit}
+            onDelete={() => onDelete?.()}
+            confirmMessage="Excluir este destaque? Isso não pode ser desfeito."
+          />
+        )}
         <p
           className="font-serif text-base leading-relaxed text-white italic"
           style={{ aspectRatio: "4/5" }}
@@ -121,6 +139,14 @@ function HighlightCard({
   return (
     <div className="w-[250px] shrink-0 snap-start overflow-hidden rounded-[20px] bg-white">
       <div className="relative aspect-[4/5] w-full">
+        {canManage && (
+          <ItemActionsMenu
+            className="absolute top-3 right-3 z-10"
+            onEdit={onEdit}
+            onDelete={() => onDelete?.()}
+            confirmMessage="Excluir este destaque? Isso não pode ser desfeito."
+          />
+        )}
         {image ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -197,6 +223,9 @@ export function HighlightsCarousel({
   highlights,
   curatorName,
   curatorColor,
+  canManage,
+  onEdit,
+  onDelete,
 }: HighlightsCarouselProps) {
   if (highlights.length === 0) return null;
 
@@ -229,6 +258,9 @@ export function HighlightsCarousel({
             key={highlight.id}
             highlight={highlight}
             curatorColor={curatorColor}
+            canManage={canManage}
+            onEdit={onEdit ? () => onEdit(highlight) : undefined}
+            onDelete={onDelete ? () => onDelete(highlight.id) : undefined}
           />
         ))}
       </div>
