@@ -7,6 +7,10 @@ export function normalizeInstagramHandle(input: string): string | null {
   let value = input.trim().toLowerCase();
   if (!value) return null;
 
+  if (/^(?:https?:\\/\\/)?(?:www\\.)?instagram\\.com\\/?$/i.test(value)) {
+    return null;
+  }
+
   const urlMatch = value.match(
     /^(?:https?:\/\/)?(?:www\.)?instagram\.com\/([^/?#]+)/i,
   );
