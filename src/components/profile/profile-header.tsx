@@ -59,8 +59,11 @@ async function shareProfile(displayName: string) {
     try {
       await navigator.share({ title: displayName, url });
       return;
-    } catch {
-      // cancelado ou não suportado; cai no fallback
+    } catch (error) {
+      // Cancelar a folha de compartilhamento é uma ação intencional:
+      // não copie o link para a área de transferência nesse caso.
+      if (error instanceof Error && error.name === "AbortError") return;
+      // Outros erros podem usar o fallback de cópia.
     }
   }
   if (typeof navigator !== "undefined" && navigator.clipboard) {
