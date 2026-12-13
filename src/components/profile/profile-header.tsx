@@ -87,12 +87,15 @@ export function ProfileHeader({
     : null;
   // O Instagram do perfil (campo legado) já aparece como chip próprio abaixo;
   // evita mostrá-lo de novo caso também exista em profile_social_links.
-  const otherSocialLinks =
-    showInstagram && instagramHandle
-      ? socialLinks.filter(
-          (link) => detectPlatform(link.url).name !== "instagram",
-        )
-      : socialLinks;
+  const otherSocialLinks = socialLinks.filter((link) => {
+    const isInstagram = detectPlatform(link.url).name === "instagram";
+    // The privacy toggle must hide Instagram in both the legacy profile
+    // field and the newer social-links collection.
+    if (!showInstagram && isInstagram) return false;
+    // When the legacy handle is shown above, avoid rendering it twice.
+    if (showInstagram && instagramHandle && isInstagram) return false;
+    return true;
+  });
 
   return (
     <header
