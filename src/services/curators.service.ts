@@ -174,8 +174,11 @@ export async function fetchVisibleHighlights(
     `,
     )
     .eq("collaborator_id", collaboratorId)
-    .or(`visible_from.is.null,visible_from.lte.${nowIso}`)
-    .or(`visible_until.is.null,visible_until.gt.${nowIso}`)
+    // Keep both visibility windows in one PostgREST OR expression. Calling
+    // .or() twice appends duplicate query parameters and can drop one filter.
+    .or(
+      `and(or(visible_from.is.null,visible_from.lte.${nowIso}),or(visible_until.is.null,visible_until.gt.${nowIso}))`,
+    )
     .order("sort_order", { ascending: true });
 
   if (error) {
