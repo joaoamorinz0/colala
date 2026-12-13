@@ -98,9 +98,13 @@ export function ProfileHeader({
     <header
       className={cn("relative mx-auto w-full md:max-w-[680px]", className)}
     >
+      {/* isolate: sem stacking context próprio, o gradiente/botões absolutos
+          daqui (position:relative sem z-index) "vazam" para cima do avatar,
+          que vem depois no DOM mas não é posicionado — bug real visto em
+          produção, não só percepção. */}
       <div
         className={cn(
-          "relative h-[170px] overflow-hidden rounded-b-[20px]",
+          "relative isolate h-[170px] overflow-hidden rounded-b-[20px]",
           profile.cover_image
             ? "bg-muted"
             : "bg-gradient-to-b from-[#F8F7F4] to-[#D97757]/15",
@@ -142,15 +146,19 @@ export function ProfileHeader({
           canto e cria um recorte estranho atrás dele. */}
       <div className="px-5">
         <div className="flex items-start gap-3">
+          {/* relative z-10: o banner é position:relative (para os botões
+              absolutos), então mesmo vindo antes no DOM ele pinta por cima
+              de um elemento estático como este avatar; sem isso a metade
+              sobreposta do avatar ficava escondida atrás do banner. */}
           {profile.avatar_url ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={profile.avatar_url}
               alt={`Avatar de ${displayName}`}
-              className="border-background -mt-11 size-22 shrink-0 rounded-full border-[5px] object-cover shadow-md"
+              className="border-background relative z-10 -mt-11 size-22 shrink-0 rounded-full border-[5px] object-cover shadow-md"
             />
           ) : (
-            <div className="border-background bg-primary/10 text-primary -mt-11 flex size-22 shrink-0 items-center justify-center rounded-full border-[5px] text-2xl font-bold shadow-md">
+            <div className="border-background bg-primary/10 text-primary relative z-10 -mt-11 flex size-22 shrink-0 items-center justify-center rounded-full border-[5px] text-2xl font-bold shadow-md">
               {initials}
             </div>
           )}
