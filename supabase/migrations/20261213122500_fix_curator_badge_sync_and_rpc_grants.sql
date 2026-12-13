@@ -101,6 +101,50 @@ create trigger trg_sync_curator_badge_on_page_status
   when (old.is_active is distinct from new.is_active)
   execute function public.grant_curator_badge();
 
+-- Reconcile badges that were granted before this active-page check existed.
+delete from public.user_badges ub
+using public.badges b
+where ub.badge_id = b.id
+  and b.code = 'curator'
+  and not exists (
+    select 1
+    from public.collaborator_members m
+    join public.collaborators c on c.id = m.collaborator_id
+    where m.user_id = ub.user_id
+      and m.role in ('owner', 'editor')
+      and c.is_active
+  );
+
+insert into public.user_badges (user_id, badge_id)
+select distinct m.user_id, b.id
+from public.collaborator_members m
+join public.collaborators c on c.id = m.collaborator_id and c.is_active
+cross join public.badges b
+where m.role in ('owner', 'editor')
+  and b.code = 'curator'
+on conflict (user_id, badge_id) do nothing;
+
+-- Make the storage UPDATE boundary explicit for both old and new object paths.
+drop policy if exists storage_curators_update on storage.objects;
+create policy storage_curators_update on storage.objects
+  for update to authenticated
+  using (
+    bucket_id = 'curators' and (
+      (select public.is_admin()) or
+      (storage.foldername(name))[1] in (
+        select mc.collaborator_id::text from public.my_curations() mc
+      )
+    )
+  )
+  with check (
+    bucket_id = 'curators' and (
+      (select public.is_admin()) or
+      (storage.foldername(name))[1] in (
+        select mc.collaborator_id::text from public.my_curations() mc
+      )
+    )
+  );
+
 -- Trigger functions do not need client EXECUTE privileges.
 revoke all on function public.grant_curator_badge() from public, anon, authenticated;
 revoke all on function private.guard_collaborator_structural_fields() from public, anon, authenticated;
