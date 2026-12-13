@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { detectPlatform } from "@/lib/social-platforms";
+import { normalizeInstagramHandle } from "@/lib/instagram";
 import type { Profile } from "@/types/profile";
 import type { ProfileInterest } from "@/types/profile-interest";
 import type { ProfileSocialLink } from "@/types/profile-social-link";
@@ -83,7 +84,7 @@ export function ProfileHeader({
   const displayName = profile.name ?? `@${profile.username}`;
   const initials = getInitials(profile);
   const instagramHandle = profile.instagram
-    ? profile.instagram.replace(/^@/, "")
+    ? normalizeInstagramHandle(profile.instagram)
     : null;
   // O Instagram do perfil (campo legado) já aparece como chip próprio abaixo;
   // evita mostrá-lo de novo caso também exista em profile_social_links.
