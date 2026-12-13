@@ -5,6 +5,11 @@ import { ProfileHeader, PublicReviewCard } from "@/components/profile";
 import { APP_SHELL, PAGE_X } from "@/constants/design";
 import { cn } from "@/lib/utils";
 import {
+  createSupabaseServerClient,
+  createSupabaseServerSessionClient,
+} from "@/lib/supabase/server";
+import { fetchPublicPassport } from "@/services/badges.service";
+import {
   fetchProfileByUsername,
   fetchProfileInterestsByUser,
   fetchProfileSocialLinksByUser,
@@ -51,19 +56,30 @@ export default async function PublicProfilePage({
     notFound();
   }
 
-  const [reviews, interests, socialLinks] = await Promise.all([
-    fetchReviewsByUser(profile.id),
-    fetchProfileInterestsByUser(profile.id),
-    fetchProfileSocialLinksByUser(profile.id),
-  ]);
+  const anonClient = createSupabaseServerClient();
+  const [reviews, interests, socialLinks, passport, sessionClient] =
+    await Promise.all([
+      fetchReviewsByUser(profile.id),
+      fetchProfileInterestsByUser(profile.id),
+      fetchProfileSocialLinksByUser(profile.id),
+      anonClient && profile.username
+        ? fetchPublicPassport(anonClient, profile.username)
+        : null,
+      createSupabaseServerSessionClient(),
+    ]);
   const uniquePlaces = reviews.filter(
     (review, index, all) =>
       all.findIndex((item) => item.place_id === review.place_id) === index,
   );
+  const { data: sessionUser } = sessionClient
+    ? await sessionClient.auth.getUser()
+    : { data: { user: null } };
+  const isOwnProfile = sessionUser.user?.id === profile.id;
+  const earnedBadges = (passport?.badges ?? []).filter((b) => b.awardedAt);
 
   return (
     <div className={cn(APP_SHELL, "bg-background relative min-h-dvh")}>
-      <div className={cn(PAGE_X, "pt-8 pb-36")}>
+      <div className="pt-4">
         {/* ── Header (respeita toggles de privacidade) ── */}
         <ProfileHeader
           profile={profile}
@@ -73,9 +89,13 @@ export default async function PublicProfilePage({
           showInstagram={profile.show_instagram !== false}
           interests={interests}
           socialLinks={socialLinks}
+          badges={earnedBadges}
+          isOwnProfile={isOwnProfile}
         />
+      </div>
 
-        <div className="mt-8 block h-px bg-gray-200" />
+      <div className={cn(PAGE_X, "mx-auto pb-36 md:max-w-[680px]")}>
+        <div className="block h-px bg-gray-200" />
 
         {/* ── Places evaluated ── */}
         {uniquePlaces.length > 0 && (

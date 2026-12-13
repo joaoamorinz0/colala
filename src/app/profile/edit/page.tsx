@@ -31,6 +31,7 @@ import {
   LIST_STACK,
   SECTION_STACK,
 } from "@/constants/design";
+import { normalizeInstagramHandle } from "@/lib/instagram";
 import { cn } from "@/lib/utils";
 import { useSupabase } from "@/providers";
 import { deleteAccount } from "@/services/auth.service";
@@ -337,7 +338,7 @@ export default function ProfileEditPage() {
 
   const handleSaveBasic = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const normalizedInstagram = instagram.trim().replace(/^@/, "") || null;
+    const normalizedInstagram = normalizeInstagramHandle(instagram);
     await updateProfileMutation.mutateAsync({
       name: name || null,
       username: username || null,
@@ -426,7 +427,7 @@ export default function ProfileEditPage() {
   return (
     <AuthLayout>
       <div className={cn(SECTION_STACK, "max-w-4xl")}>
-        <div>
+        <div className="flex items-center justify-between">
           <Link
             href="/profile"
             className="hover:bg-muted inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-semibold text-gray-600 transition-colors"
@@ -434,6 +435,14 @@ export default function ProfileEditPage() {
             <ArrowLeft className="size-4" />
             Voltar ao perfil
           </Link>
+          {profile.username ? (
+            <Link
+              href={`/profile/${profile.username}`}
+              className="hover:text-primary/80 text-primary text-sm font-semibold"
+            >
+              Ver meu perfil público
+            </Link>
+          ) : null}
         </div>
 
         <section className={cn(CARD_SURFACE, "space-y-stack-lg p-card")}>
@@ -603,6 +612,9 @@ export default function ProfileEditPage() {
                 <Input
                   value={instagram}
                   onChange={(event) => setInstagram(event.target.value)}
+                  onBlur={() =>
+                    setInstagram(normalizeInstagramHandle(instagram) ?? "")
+                  }
                   placeholder="seu_usuario"
                   className="pl-7"
                 />

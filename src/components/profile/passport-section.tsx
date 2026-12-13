@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import {
   Check,
   Compass,
+  Crown,
   Link2,
   MapPin,
   X,
@@ -16,6 +17,8 @@ const ICONS: Record<string, LucideIcon> = {
   first_checkin: MapPin,
   five_places: Compass,
   connected: Link2,
+  curator: Crown,
+  curator_regular: Compass,
 };
 
 // shortcut: meta de 5 lugares espelha a função checkin_place no banco; mover

@@ -1,19 +1,15 @@
 "use client";
 
 import { useEffect } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { LogOut, MapPin, PenLine } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { AuthLayout } from "@/components/layout";
 import {
-  InterestChips,
-  ProfileBanner,
+  ProfileHeader,
   ProfileStatsCard,
   RecentPlacesSection,
-  SocialLinksDisplay,
 } from "@/components/profile";
-import { Button } from "@/components/ui";
 import { SkeletonCard } from "@/components/ui/skeleton-card";
 import { useToast } from "@/components/ui/toast";
 import { SECTION_STACK } from "@/constants/design";
@@ -28,6 +24,7 @@ import { fetchProfileInterests } from "@/services/profile-interests.service";
 import { fetchProfileSocialLinks } from "@/services/profile-social-links.service";
 import { fetchRecentReviewedPlaces } from "@/services/reviews.service";
 import { signOut } from "@/services/auth.service";
+import { fetchOwnPassport } from "@/services/badges.service";
 import { FavoritePlacesSection } from "@/components/profile";
 
 export default function ProfilePage() {
@@ -112,6 +109,18 @@ export default function ProfilePage() {
     staleTime: 1000 * 60,
   });
 
+  const passportQuery = useQuery({
+    queryKey: ["profile-passport", user?.id],
+    queryFn: async () => {
+      if (!client || !user) {
+        throw new Error("Supabase não configurado");
+      }
+      return fetchOwnPassport(client, user.id);
+    },
+    enabled: Boolean(client && user),
+    staleTime: 1000 * 60,
+  });
+
   const handleSignOut = async () => {
     if (!client) return;
 
@@ -152,79 +161,30 @@ export default function ProfilePage() {
   }
 
   const profile = profileQuery.data;
-  const displayName = profile.name ?? `@${profile.username}`;
   const stats = statsQuery.data ?? {
     visitedPlaceCount: 0,
     favoritesCount: 0,
     reviewCount: 0,
   };
+  const earnedBadges = (passportQuery.data?.badges ?? []).filter(
+    (b) => b.awardedAt,
+  );
 
   return (
     <AuthLayout>
       <div className={cn(SECTION_STACK, "max-w-4xl")}>
-        {/* ── Banner + avatar sobreposto ── */}
-        <ProfileBanner profile={profile} />
-
-        {/* ── Identidade (nome + botão de edição) ── */}
-        <div className="pt-stack-lg">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <h1 className="text-foreground text-2xl font-extrabold tracking-tight">
-                {displayName}
-              </h1>
-              {profile.username ? (
-                <p className="text-muted-foreground text-sm">
-                  @{profile.username}
-                </p>
-              ) : null}
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              asChild
-              className="shrink-0"
-            >
-              <Link href="/profile/edit">
-                <PenLine className="size-4" />
-                Editar perfil
-              </Link>
-            </Button>
-          </div>
-
-          {profile.show_city !== false && profile.city ? (
-            <p className="text-muted-foreground mt-stack-xs flex items-center gap-1 text-sm">
-              <MapPin className="size-3.5 shrink-0" />
-              {profile.city}
-            </p>
-          ) : null}
-
-          {profile.show_instagram !== false && profile.instagram ? (
-            <a
-              href={`https://instagram.com/${profile.instagram.replace(/^@/, "")}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-primary hover:text-primary/80 mt-stack-xs inline-flex items-center text-sm font-semibold"
-            >
-              @{profile.instagram.replace(/^@/, "")}
-            </a>
-          ) : null}
-
-          {socialLinksQuery.data && socialLinksQuery.data.length > 0 ? (
-            <div className="mt-stack-xs">
-              <SocialLinksDisplay links={socialLinksQuery.data} align="start" />
-            </div>
-          ) : null}
-
-          {profile.bio ? (
-            <p className="text-foreground/80 mt-stack-sm text-sm leading-relaxed">
-              {profile.bio}
-            </p>
-          ) : null}
-        </div>
-
-        {/* ── Seção: Você curte ── */}
-        <InterestChips interests={interestsQuery.data ?? []} />
+        {/* ── Cabeçalho (mesmo visual do perfil público) ── */}
+        <ProfileHeader
+          profile={profile}
+          reviewCount={stats.reviewCount}
+          reviewedPlaceCount={stats.visitedPlaceCount}
+          showCity={profile.show_city !== false}
+          showInstagram={profile.show_instagram !== false}
+          interests={interestsQuery.data ?? []}
+          socialLinks={socialLinksQuery.data ?? []}
+          badges={earnedBadges}
+          isOwnProfile
+        />
 
         {/* ── Card de estatísticas ── */}
         <ProfileStatsCard stats={stats} />
