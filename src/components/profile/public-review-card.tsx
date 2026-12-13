@@ -9,8 +9,11 @@ import type { PlaceReviewCardData, PublicReview } from "@/types/review";
  */
 export function PublicReviewCard({
   review,
+  variant = "default",
 }: {
   review: PublicReview | PlaceReviewCardData;
+  /** "profile": lugar em destaque, data à direita e 5 estrelas (perfil público). */
+  variant?: "default" | "profile";
 }) {
   const createdAt = new Date(review.created_at);
   const formattedDate = createdAt.toLocaleDateString("pt-BR", {
@@ -28,6 +31,42 @@ export function PublicReviewCard({
       : null;
   const authorAvatarUrl =
     "author" in review ? (review.author?.avatar_url ?? null) : null;
+
+  if (variant === "profile") {
+    return (
+      <article className={CARD_SURFACE}>
+        <div className="p-card">
+          <div className="flex items-center justify-between gap-2">
+            <Link href={`/place/${review.place_id}`} className="min-w-0">
+              <span className="text-card-foreground line-clamp-1 text-sm font-bold">
+                {place?.name ?? "Local"}
+              </span>
+            </Link>
+            <span className="text-muted-foreground shrink-0 text-xs">
+              {formattedDate}
+            </span>
+          </div>
+          <div className="mt-1 flex items-center gap-0.5">
+            {Array.from({ length: 5 }).map((_, index) => (
+              <Star
+                key={index}
+                className={
+                  index < Math.round(review.rating)
+                    ? "size-3.5 fill-[#D97757] text-[#D97757]"
+                    : "size-3.5 text-[#e8e3dc]"
+                }
+              />
+            ))}
+          </div>
+          {review.comment ? (
+            <p className="text-card-foreground mt-2 line-clamp-3 text-sm leading-relaxed">
+              {review.comment}
+            </p>
+          ) : null}
+        </div>
+      </article>
+    );
+  }
 
   return (
     <article className={CARD_SURFACE}>

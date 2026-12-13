@@ -20,7 +20,7 @@ import {
   UploadCloud,
 } from "lucide-react";
 import { AuthLayout } from "@/components/layout";
-import { SocialLinksEditor } from "@/components/profile";
+import { ProfileHeader, SocialLinksEditor } from "@/components/profile";
 import { CategoryChip } from "@/components/search/category-chip";
 import { Button, Input, Switch } from "@/components/ui";
 import { SkeletonCard } from "@/components/ui/skeleton-card";
@@ -50,6 +50,7 @@ import {
 import {
   createProfile,
   fetchProfile,
+  fetchProfileReviewStats,
   updateProfile,
   uploadProfileAvatar,
 } from "@/services/profile.service";
@@ -120,6 +121,16 @@ export default function ProfileEditPage() {
     queryFn: async () => {
       if (!client || !user) throw new Error("Supabase não configurado");
       return fetchProfileSocialLinks(client, user.id);
+    },
+    enabled: Boolean(client && user),
+    staleTime: 1000 * 60,
+  });
+
+  const reviewStatsQuery = useQuery({
+    queryKey: ["profile-review-stats", user?.id],
+    queryFn: async () => {
+      if (!client || !user) throw new Error("Supabase não configurado");
+      return fetchProfileReviewStats(client, user.id);
     },
     enabled: Boolean(client && user),
     staleTime: 1000 * 60,
@@ -444,6 +455,36 @@ export default function ProfileEditPage() {
             </Link>
           ) : null}
         </div>
+
+        {/* ── Pré-visualização: mesmo ProfileHeader do perfil público,
+            alimentado pelos campos ainda não salvos ── */}
+        <section
+          className={cn(CARD_SURFACE, "space-y-stack-sm overflow-hidden p-0")}
+        >
+          <h2 className="text-foreground px-card pt-card text-lg font-bold tracking-tight">
+            Pré-visualização
+          </h2>
+          <ProfileHeader
+            profile={{
+              ...profile,
+              name: name || null,
+              username: username || null,
+              bio: bio || null,
+              instagram: instagram || null,
+              city: city || null,
+              show_city: showCity,
+              show_instagram: showInstagram,
+              avatar_url: avatarUrl,
+              cover_image: displayCover,
+            }}
+            reviewCount={reviewStatsQuery.data?.reviewCount ?? 0}
+            reviewedPlaceCount={reviewStatsQuery.data?.reviewedPlaceCount ?? 0}
+            interests={interestsQuery.data ?? []}
+            socialLinks={socialLinksQuery.data ?? []}
+            isOwnProfile
+            className="pb-card"
+          />
+        </section>
 
         <section className={cn(CARD_SURFACE, "space-y-stack-lg p-card")}>
           <div>

@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 import type { ProfileInterest } from "@/types/profile-interest";
 
@@ -6,14 +9,21 @@ export type InterestChipsProps = {
   className?: string;
 };
 
+const MAX_VISIBLE = 8;
+
 /**
  * Seção "Você curte" com chips de categoria.
  * Retorna null quando a lista está vazia (seção não deve aparecer vazia).
  */
 export function InterestChips({ interests, className }: InterestChipsProps) {
+  const [expanded, setExpanded] = useState(false);
+
   if (interests.length === 0) {
     return null;
   }
+
+  const visible = expanded ? interests : interests.slice(0, MAX_VISIBLE);
+  const hasMore = interests.length > MAX_VISIBLE;
 
   return (
     <section className={cn(className)}>
@@ -21,7 +31,7 @@ export function InterestChips({ interests, className }: InterestChipsProps) {
         Você curte
       </h2>
       <ul className="mt-stack-sm flex flex-wrap gap-2">
-        {interests.map((interest) => {
+        {visible.map((interest) => {
           const category = interest.category;
 
           if (!category) {
@@ -43,6 +53,17 @@ export function InterestChips({ interests, className }: InterestChipsProps) {
           );
         })}
       </ul>
+      {hasMore ? (
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="text-primary mt-2 text-sm font-semibold"
+        >
+          {expanded
+            ? "Ver menos"
+            : `Ver mais (+${interests.length - MAX_VISIBLE})`}
+        </button>
+      ) : null}
     </section>
   );
 }

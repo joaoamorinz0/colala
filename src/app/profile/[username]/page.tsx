@@ -1,7 +1,11 @@
 import { notFound } from "next/navigation";
 import { Navbar } from "@/components/navigation/navbar";
-import { HorizontalCard } from "@/components/place";
-import { ProfileHeader, PublicReviewCard } from "@/components/profile";
+import { PlacesCarouselSection } from "@/components/place";
+import {
+  ProfileHeader,
+  PublicReviewCard,
+  VisitorCta,
+} from "@/components/profile";
 import { APP_SHELL, PAGE_X } from "@/constants/design";
 import { cn } from "@/lib/utils";
 import {
@@ -75,7 +79,10 @@ export default async function PublicProfilePage({
     ? await sessionClient.auth.getUser()
     : { data: { user: null } };
   const isOwnProfile = sessionUser.user?.id === profile.id;
+  const isAnonymousVisitor = !sessionUser.user;
   const earnedBadges = (passport?.badges ?? []).filter((b) => b.awardedAt);
+  const displayName = profile.name ?? `@${profile.username}`;
+  const places = uniquePlaces.map(reviewPlaceToPlace);
 
   return (
     <div className={cn(APP_SHELL, "bg-background relative min-h-dvh")}>
@@ -97,32 +104,26 @@ export default async function PublicProfilePage({
       <div className={cn(PAGE_X, "mx-auto pb-36 md:max-w-[680px]")}>
         <div className="block h-px bg-gray-200" />
 
-        {/* ── Places evaluated ── */}
-        {uniquePlaces.length > 0 && (
-          <section className="mt-8">
-            <h2 className="text-foreground text-lg font-bold tracking-tight">
-              Lugares avaliados
-            </h2>
-            <div className="mt-4 space-y-3">
-              {uniquePlaces.map((review) => (
-                <HorizontalCard
-                  key={review.place_id}
-                  place={reviewPlaceToPlace(review)}
-                />
-              ))}
-            </div>
-          </section>
-        )}
+        {/* ── Places evaluated (carrossel) ── */}
+        <PlacesCarouselSection
+          title="Lugares avaliados"
+          places={places}
+          className="mt-8"
+        />
 
         {/* ── Public reviews ── */}
         <section className="mt-8">
           <h2 className="text-foreground text-lg font-bold tracking-tight">
-            Avaliações públicas
+            Avaliações
           </h2>
           {reviews.length > 0 ? (
             <div className="mt-4 space-y-3">
               {reviews.map((review) => (
-                <PublicReviewCard key={review.id} review={review} />
+                <PublicReviewCard
+                  key={review.id}
+                  review={review}
+                  variant="profile"
+                />
               ))}
             </div>
           ) : (
@@ -132,6 +133,10 @@ export default async function PublicProfilePage({
           )}
         </section>
       </div>
+
+      {isAnonymousVisitor ? (
+        <VisitorCta firstName={displayName.split(" ")[0]} />
+      ) : null}
 
       <Navbar />
     </div>

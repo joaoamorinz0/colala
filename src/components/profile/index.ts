@@ -9,3 +9,4 @@ export { RecentPlaceCard } from "@/components/profile/recent-place-card";
 export { RecentPlacesSection } from "@/components/profile/recent-places-section";
 export { SocialLinksDisplay } from "@/components/profile/social-links-display";
 export { SocialLinksEditor } from "@/components/profile/social-links-editor";
+export { VisitorCta } from "@/components/profile/visitor-cta";
