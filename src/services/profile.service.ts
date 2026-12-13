@@ -1,5 +1,6 @@
 import type { createSupabaseBrowserClient } from "@/lib/supabase";
 import type { Profile } from "@/types/profile";
+import { compressImage } from "@/lib/image-compress";
 
 type SupabaseBrowserClient = NonNullable<
   ReturnType<typeof createSupabaseBrowserClient>
@@ -146,10 +147,24 @@ export async function uploadProfileAvatar(
   file: File,
   bucket: string = "avatars",
 ): Promise<string> {
-  const filePath = `${userId}/${Date.now()}-${file.name}`;
+  if (!file.type.startsWith("image/")) {
+    throw new Error("Selecione um arquivo de imagem.");
+  }
+  const compressed = await compressImage(file);
+  const ext = compressed.name.split(".").pop()?.toLowerCase() || "jpg";
+  const baseName = compressed.name
+    .replace(/\.[a-zA-Z0-9]+$/, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "") || "foto";
+  const filePath = `${userId}/${Date.now()}-${baseName}.${ext}`;
   const { error, data } = await client.storage
     .from(bucket)
-    .upload(filePath, file, { upsert: true });
+    .upload(filePath, compressed, {
+      upsert: true,
+      contentType: compressed.type,
+    });
 
   if (error) {
     throw new Error(`Erro ao fazer upload do avatar: ${error.message}`);
@@ -177,6 +192,7 @@ export async function updateUserMetadata(
 
 export type ProfileStats = {
   visitedPlaceCount: number;
+  reviewedPlaceCount: number;
   favoritesCount: number;
   reviewCount: number;
 };
@@ -237,6 +253,7 @@ export async function fetchProfileStats(
 
   return {
     visitedPlaceCount,
+    reviewedPlaceCount: new Set(reviewedPlaceIds).size,
     favoritesCount: favoritesResult.count ?? 0,
     reviewCount: (reviewsResult.data ?? []).length,
   };

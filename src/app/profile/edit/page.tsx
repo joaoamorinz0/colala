@@ -20,7 +20,7 @@ import {
   UploadCloud,
 } from "lucide-react";
 import { AuthLayout } from "@/components/layout";
-import { SocialLinksEditor } from "@/components/profile";
+import { ProfileHeader, SocialLinksEditor } from "@/components/profile";
 import { CategoryChip } from "@/components/search/category-chip";
 import { Button, Input, Switch } from "@/components/ui";
 import { SkeletonCard } from "@/components/ui/skeleton-card";
@@ -31,6 +31,7 @@ import {
   LIST_STACK,
   SECTION_STACK,
 } from "@/constants/design";
+import { normalizeInstagramHandle } from "@/lib/instagram";
 import { cn } from "@/lib/utils";
 import { useSupabase } from "@/providers";
 import { deleteAccount } from "@/services/auth.service";
@@ -49,6 +50,7 @@ import {
 import {
   createProfile,
   fetchProfile,
+  fetchProfileReviewStats,
   updateProfile,
   uploadProfileAvatar,
 } from "@/services/profile.service";
@@ -119,6 +121,16 @@ export default function ProfileEditPage() {
     queryFn: async () => {
       if (!client || !user) throw new Error("Supabase não configurado");
       return fetchProfileSocialLinks(client, user.id);
+    },
+    enabled: Boolean(client && user),
+    staleTime: 1000 * 60,
+  });
+
+  const reviewStatsQuery = useQuery({
+    queryKey: ["profile-review-stats", user?.id],
+    queryFn: async () => {
+      if (!client || !user) throw new Error("Supabase não configurado");
+      return fetchProfileReviewStats(client, user.id);
     },
     enabled: Boolean(client && user),
     staleTime: 1000 * 60,
@@ -337,7 +349,7 @@ export default function ProfileEditPage() {
 
   const handleSaveBasic = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const normalizedInstagram = instagram.trim().replace(/^@/, "") || null;
+    const normalizedInstagram = normalizeInstagramHandle(instagram);
     await updateProfileMutation.mutateAsync({
       name: name || null,
       username: username || null,
@@ -426,7 +438,7 @@ export default function ProfileEditPage() {
   return (
     <AuthLayout>
       <div className={cn(SECTION_STACK, "max-w-4xl")}>
-        <div>
+        <div className="flex items-center justify-between">
           <Link
             href="/profile"
             className="hover:bg-muted inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-semibold text-gray-600 transition-colors"
@@ -434,7 +446,45 @@ export default function ProfileEditPage() {
             <ArrowLeft className="size-4" />
             Voltar ao perfil
           </Link>
+          {profile.username ? (
+            <Link
+              href={`/profile/${profile.username}`}
+              className="hover:text-primary/80 text-primary text-sm font-semibold"
+            >
+              Ver meu perfil público
+            </Link>
+          ) : null}
         </div>
+
+        {/* ── Pré-visualização: mesmo ProfileHeader do perfil público,
+            alimentado pelos campos ainda não salvos ── */}
+        <section
+          className={cn(CARD_SURFACE, "space-y-stack-sm overflow-hidden p-0")}
+        >
+          <h2 className="text-foreground px-card pt-card text-lg font-bold tracking-tight">
+            Pré-visualização
+          </h2>
+          <ProfileHeader
+            profile={{
+              ...profile,
+              name: name || null,
+              username: username || null,
+              bio: bio || null,
+              instagram: instagram || null,
+              city: city || null,
+              show_city: showCity,
+              show_instagram: showInstagram,
+              avatar_url: avatarUrl,
+              cover_image: displayCover,
+            }}
+            reviewCount={reviewStatsQuery.data?.reviewCount ?? 0}
+            reviewedPlaceCount={reviewStatsQuery.data?.reviewedPlaceCount ?? 0}
+            interests={interestsQuery.data ?? []}
+            socialLinks={socialLinksQuery.data ?? []}
+            isOwnProfile
+            className="pb-card"
+          />
+        </section>
 
         <section className={cn(CARD_SURFACE, "space-y-stack-lg p-card")}>
           <div>
@@ -603,6 +653,9 @@ export default function ProfileEditPage() {
                 <Input
                   value={instagram}
                   onChange={(event) => setInstagram(event.target.value)}
+                  onBlur={() =>
+                    setInstagram(normalizeInstagramHandle(instagram) ?? "")
+                  }
                   placeholder="seu_usuario"
                   className="pl-7"
                 />
