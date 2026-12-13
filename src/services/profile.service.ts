@@ -177,6 +177,7 @@ export async function updateUserMetadata(
 
 export type ProfileStats = {
   visitedPlaceCount: number;
+  reviewedPlaceCount: number;
   favoritesCount: number;
   reviewCount: number;
 };
@@ -237,6 +238,7 @@ export async function fetchProfileStats(
 
   return {
     visitedPlaceCount,
+    reviewedPlaceCount: new Set(reviewedPlaceIds).size,
     favoritesCount: favoritesResult.count ?? 0,
     reviewCount: (reviewsResult.data ?? []).length,
   };
