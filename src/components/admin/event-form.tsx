@@ -11,6 +11,7 @@ import {
   getAllPlaces,
   getAllCollaborators,
 } from "@/services/admin.service";
+import { uploadCuratorImage } from "@/services/curators.service";
 import { eventSchema } from "@/lib/validators/event";
 import type { Event } from "@/types/event";
 import type { Category } from "@/types/category";
@@ -341,16 +342,22 @@ export function EventForm({
 
       if (coverImage) {
         setUploadingImage(true);
-        const client = createSupabaseBrowserClient();
-        if (!client) throw new Error("Supabase não configurado");
-        coverImageUrl = isCuratorMode
-          ? await uploadImage(
-              client,
-              coverImage,
-              "curators",
-              fixedCollaboratorId,
-            )
-          : await uploadImage(client, coverImage);
+        if (isCuratorMode) {
+          if (!fixedCollaboratorId) {
+            throw new Error("Curadoria não identificada para o upload da capa.");
+          }
+          // Reuse the curator uploader: it compresses large photos and always
+          // writes under curators/{collaboratorId}/, matching Storage RLS.
+          coverImageUrl = await uploadCuratorImage(
+            fixedCollaboratorId,
+            coverImage,
+            "event",
+          );
+        } else {
+          const client = createSupabaseBrowserClient();
+          if (!client) throw new Error("Supabase não configurado");
+          coverImageUrl = await uploadImage(client, coverImage);
+        }
       }
 
       const isPlaceMode = formData.locationMode === "place";
