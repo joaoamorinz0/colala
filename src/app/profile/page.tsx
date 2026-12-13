@@ -163,6 +163,7 @@ export default function ProfilePage() {
   const profile = profileQuery.data;
   const stats = statsQuery.data ?? {
     visitedPlaceCount: 0,
+    reviewedPlaceCount: 0,
     favoritesCount: 0,
     reviewCount: 0,
   };
@@ -177,7 +178,7 @@ export default function ProfilePage() {
         <ProfileHeader
           profile={profile}
           reviewCount={stats.reviewCount}
-          reviewedPlaceCount={stats.visitedPlaceCount}
+          reviewedPlaceCount={stats.reviewedPlaceCount}
           showCity={profile.show_city !== false}
           showInstagram={profile.show_instagram !== false}
           interests={interestsQuery.data ?? []}
