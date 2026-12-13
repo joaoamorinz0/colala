@@ -153,7 +153,7 @@ export async function uploadProfileAvatar(
   const compressed = await compressImage(file);
   const ext = compressed.name.split(".").pop()?.toLowerCase() || "jpg";
   const baseName = compressed.name
-    .replace(/\\.[a-zA-Z0-9]+$/, "")
+    .replace(/\.[a-zA-Z0-9]+$/, "")
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, "-")
     .replace(/-+/g, "-")
