@@ -6,6 +6,7 @@ const EVENTS_TABLE = "events";
 const EVENT_COLUMNS = `
   id,
   name,
+  slug,
   description,
   cover_image,
   category_id,
@@ -212,14 +213,18 @@ export async function fetchHappeningNowEvents(): Promise<HappeningNowEvent[]> {
     }));
 }
 
-export async function fetchEventById(id: string): Promise<Event | null> {
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Busca por slug; UUIDs (links antigos) caem no id. */
+export async function fetchEventById(idOrSlug: string): Promise<Event | null> {
   const supabase = createSupabaseBrowserClient();
   if (!supabase) return null;
 
   const { data, error } = await supabase
     .from(EVENTS_TABLE)
     .select(EVENT_COLUMNS)
-    .eq("id", id)
+    .eq(UUID_RE.test(idOrSlug) ? "id" : "slug", idOrSlug)
     .eq("status", "published")
     .maybeSingle();
 

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
+import { cache } from "react";
 import {
   ArrowLeft,
   CalendarClock,
@@ -23,11 +24,15 @@ import {
   getEventPriceLabel,
 } from "@/lib/event-format";
 import { fetchEventById } from "@/services/events.service";
+import { SITE_URL } from "@/lib/site-url";
+
+// generateMetadata e a página compartilham uma única consulta por request.
+const getEvent = cache(fetchEventById);
 import { EventCuratorSection } from "@/components/events/event-curator-section";
 import { EventCover } from "@/components/events/event-cover";
 
 type EventPageProps = {
-  params: Promise<{ id: string }>;
+  params: Promise<{ slug: string }>;
 };
 
 function InfoRow({
@@ -73,20 +78,37 @@ function InfoRow({
 export async function generateMetadata({
   params,
 }: EventPageProps): Promise<Metadata> {
-  const { id } = await params;
-  const event = await fetchEventById(id);
+  const { slug } = await params;
+  const event = await getEvent(slug);
+  if (!event) return { title: "Experiência" };
+  const description =
+    event.description?.slice(0, 160) ?? "Descubra esta experiência no Colalá.";
+  const url = `${SITE_URL}/experiencias/${event.slug}`;
+  const images = event.cover_image ? [event.cover_image] : undefined;
   return {
-    title: event?.name ?? "Experiência",
-    description: event?.description ?? "Descubra esta experiência no Colalá.",
+    title: event.name,
+    description,
+    alternates: { canonical: url },
+    openGraph: { title: event.name, description, url, images },
+    twitter: {
+      card: images ? "summary_large_image" : "summary",
+      title: event.name,
+      description,
+      images,
+    },
   };
 }
 
 export default async function ExperienceDetailPage({ params }: EventPageProps) {
-  const { id } = await params;
-  const event = await fetchEventById(id);
+  const { slug } = await params;
+  const event = await getEvent(slug);
 
   if (!event) {
     notFound();
+  }
+  // Link antigo por id → URL canônica (308).
+  if (slug !== event.slug) {
+    permanentRedirect(`/experiencias/${event.slug}`);
   }
 
   const { day, month } = formatDayMonth(event.start_date);

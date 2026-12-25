@@ -414,6 +414,7 @@ export async function fetchSocialProof(
 export type PlanSuggestion = {
   id: string;
   name: string;
+  slug: string;
   start_date: string;
   start_time: string | null;
   location_name: string | null;
@@ -431,7 +432,7 @@ export async function fetchPlanSuggestions(
     client
       .from("events")
       .select(
-        "id, name, start_date, start_time, location_name, cover_image, category:categories(name, color, icon)",
+        "id, name, slug, start_date, start_time, location_name, cover_image, category:categories(name, color, icon)",
       )
       .eq("status", "published")
       .gte("start_date", today())

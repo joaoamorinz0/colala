@@ -107,7 +107,7 @@ function SuggestionRow({
   const when = subtitle(s);
   return (
     <article className="overflow-hidden rounded-[24px] border border-[#DDD8CE] bg-white">
-      <Link href={`/experiencias/${s.id}`} className="block">
+      <Link href={`/experiencias/${s.slug}`} className="block">
         <EventCover
           event={{
             name: s.name,
@@ -127,7 +127,7 @@ function SuggestionRow({
             </p>
           )}
           <Link
-            href={`/experiencias/${s.id}`}
+            href={`/experiencias/${s.slug}`}
             className="flex items-start justify-between gap-2"
           >
             <h4 className="text-[17px] leading-snug font-extrabold text-[#222222]">
@@ -162,7 +162,7 @@ function SuggestionRow({
           </button>
           <button
             className="inline-flex h-12 items-center gap-1.5 rounded-full border border-[#DDD8CE] px-4 text-sm font-semibold text-[#222222]"
-            onClick={() => share(`${SITE_URL}/experiencias/${s.id}`, s.name)}
+            onClick={() => share(`${SITE_URL}/experiencias/${s.slug}`, s.name)}
           >
             <Share2 className="size-4" aria-hidden />
             Chamar a galera
@@ -282,7 +282,7 @@ export function SuggestionCard() {
     <>
       <div className="flex items-center gap-3 rounded-[24px] border-2 border-dashed border-[#E4775B]/40 p-4">
         <Link
-          href={`/experiencias/${s.id}`}
+          href={`/experiencias/${s.slug}`}
           className="flex min-w-0 flex-1 items-center gap-3"
         >
           <span className="size-14 shrink-0 rounded-2xl bg-[#E4775B]/15" />

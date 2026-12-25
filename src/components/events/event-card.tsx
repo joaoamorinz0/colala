@@ -28,7 +28,10 @@ export function EventCard({ event, className }: EventCardProps) {
   const curatorFirstName = event.collaborator?.nome?.split(" ")[0];
 
   return (
-    <Link href={`/experiencias/${event.id}`} className={cn("block", className)}>
+    <Link
+      href={`/experiencias/${event.slug}`}
+      className={cn("block", className)}
+    >
       <article
         className={cn(
           CARD_SURFACE,
