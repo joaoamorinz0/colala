@@ -5,6 +5,8 @@ export type RecurrenceFrequency = "weekly" | "biweekly" | "monthly";
 export type Event = {
   id: string;
   name: string;
+  /** Slug estável da URL /experiencias/<slug>, gerado no insert pelo banco. */
+  slug: string;
   description: string | null;
   cover_image: string | null;
   category_id: string | null;

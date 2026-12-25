@@ -31,7 +31,7 @@ function HappeningNowCard({ item }: { item: HappeningNowEvent }) {
 
   return (
     <Link
-      href={`/experiencias/${event.id}`}
+      href={`/experiencias/${event.slug}`}
       className="bg-muted relative h-[170px] w-[75%] shrink-0 snap-start overflow-hidden rounded-[20px]"
     >
       {event.cover_image ? (

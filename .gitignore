@@ -10,3 +10,15 @@ public/sw.js
 public/sw.js.map
 public/workbox-*.js
 public/workbox-*.js.map
+# build cache do TypeScript
+*.tsbuildinfo
+
+# ferramentas de agentes/IA locais (skills instaladas, configs pessoais)
+.claude/
+.agents/
+.continue/
+.hermes/
+skills-lock.json
+
+# rascunhos locais de migrations ainda não aplicadas
+colala_migrations_v2*/

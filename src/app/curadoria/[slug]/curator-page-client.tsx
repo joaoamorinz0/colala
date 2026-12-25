@@ -1123,7 +1123,7 @@ function AgendaEventCard({
         )}
       </div>
       <Link
-        href={`/experiencias/${event.id}` as never}
+        href={`/experiencias/${event.slug}` as never}
         className="min-w-0 flex-1"
       >
         {event.category?.name && (
