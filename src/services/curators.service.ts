@@ -41,6 +41,7 @@ const COLLABORATOR_COLUMNS = `
 
 const EVENT_COLUMNS = `
   id,
+  slug,
   name,
   description,
   cover_image,
