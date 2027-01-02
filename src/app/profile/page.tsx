@@ -15,11 +15,7 @@ import { useToast } from "@/components/ui/toast";
 import { SECTION_STACK } from "@/constants/design";
 import { cn } from "@/lib/utils";
 import { useSupabase } from "@/providers";
-import {
-  createProfile,
-  fetchProfile,
-  fetchProfileStats,
-} from "@/services/profile.service";
+import { ensureProfile, fetchProfileStats } from "@/services/profile.service";
 import { fetchProfileInterests } from "@/services/profile-interests.service";
 import { fetchProfileSocialLinks } from "@/services/profile-social-links.service";
 import { fetchRecentReviewedPlaces } from "@/services/reviews.service";
@@ -39,23 +35,7 @@ export default function ProfilePage() {
         throw new Error("Supabase não configurado");
       }
 
-      const foundProfile = await fetchProfile(client, user.id);
-
-      if (foundProfile) {
-        return foundProfile;
-      }
-
-      const defaultName =
-        user.user_metadata?.full_name ?? user.email?.split("@")[0] ?? null;
-      const defaultUsername = user.email?.split("@")[0] ?? null;
-      const createdProfile = await createProfile(client, user.id, {
-        name: defaultName,
-        username: defaultUsername,
-        avatar_url: user.user_metadata?.avatar_url ?? null,
-        bio: null,
-      });
-
-      return createdProfile;
+      return ensureProfile(client, user.id);
     },
     enabled: Boolean(client && user),
     staleTime: 1000 * 60,
@@ -134,7 +114,7 @@ export default function ProfilePage() {
 
   useEffect(() => {
     if (!authLoading && !user) {
-      router.replace("/login");
+      router.replace("/login?redirectTo=/profile");
     }
   }, [authLoading, router, user]);
 

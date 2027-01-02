@@ -115,3 +115,33 @@ export async function removeProfileInterest(
     throw error;
   }
 }
+
+/** Deixa os interesses do usuário exatamente iguais a `categoryIds`. */
+export async function saveProfileInterests(
+  client: SupabaseBrowserClient,
+  userId: string,
+  categoryIds: string[],
+): Promise<void> {
+  const current = (await fetchProfileInterests(client, userId)).map(
+    (interest) => interest.category_id,
+  );
+  const added = categoryIds.filter((id) => !current.includes(id));
+  const removed = current.filter((id) => !categoryIds.includes(id));
+
+  if (added.length > 0) {
+    const { error } = await client.from("profile_interests").upsert(
+      added.map((category_id) => ({ user_id: userId, category_id })),
+      { onConflict: "user_id,category_id", ignoreDuplicates: true },
+    );
+    if (error) throw error;
+  }
+
+  if (removed.length > 0) {
+    const { error } = await client
+      .from("profile_interests")
+      .delete()
+      .eq("user_id", userId)
+      .in("category_id", removed);
+    if (error) throw error;
+  }
+}

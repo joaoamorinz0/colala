@@ -9,6 +9,8 @@ export type Profile = {
   instagram: string | null;
   show_city: boolean | null;
   show_instagram: boolean | null;
+  /** null = ainda não passou pelo onboarding. */
+  onboarded_at: string | null;
   created_at: string;
   updated_at: string | null;
 };

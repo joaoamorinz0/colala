@@ -25,6 +25,7 @@ const PROFILE_SELECT_COLUMNS = `
   instagram,
   show_city,
   show_instagram,
+  onboarded_at,
   created_at,
   updated_at
 `;

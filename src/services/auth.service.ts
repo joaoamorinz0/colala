@@ -4,36 +4,44 @@ type SupabaseBrowserClient = NonNullable<
   ReturnType<typeof createSupabaseBrowserClient>
 >;
 
+export const PASSWORD_MIN = 8;
+
 /**
- * Traduz mensagens de erro comuns do Supabase Auth para pt-BR,
- * mantendo a mensagem original como fallback.
+ * Erro do Supabase Auth em pt-BR, com o código original em `cause`. Mensagem
+ * desconhecida vira um texto genérico para não expor detalhe interno.
  */
-function translateAuthError(message: string): string {
-  const normalized = message.toLowerCase();
+function authError(error: { message: string; code?: string }): Error {
+  const normalized = error.message.toLowerCase();
+  let message = "Algo não saiu como esperado. Tente de novo em instantes.";
 
   if (normalized.includes("invalid login credentials")) {
-    return "E-mail ou senha incorretos.";
-  }
-  if (normalized.includes("email not confirmed")) {
-    return "E-mail ainda não confirmado. Verifique sua caixa de entrada (incluindo spam).";
-  }
-  if (normalized.includes("user already registered")) {
-    return "Este e-mail já está cadastrado. Faça login ou recupere sua senha.";
-  }
-  if (normalized.includes("password should be at least")) {
-    return "A senha deve ter pelo menos 6 caracteres.";
-  }
-  if (normalized.includes("rate limit")) {
-    return "Muitas tentativas. Aguarde alguns instantes e tente novamente.";
-  }
-  if (normalized.includes("for security purposes")) {
-    return "Muitas tentativas. Aguarde alguns instantes e tente novamente.";
-  }
-  if (normalized.includes("unable to validate email")) {
-    return "E-mail inválido. Verifique e tente novamente.";
+    message = "Não conseguimos entrar. Confira seus dados e tente novamente.";
+  } else if (normalized.includes("email not confirmed")) {
+    message =
+      "Falta confirmar seu e-mail. O link está na sua caixa de entrada.";
+  } else if (
+    normalized.includes("rate limit") ||
+    normalized.includes("for security purposes")
+  ) {
+    message = "Foram muitas tentativas. Espere um pouco e tente de novo.";
+  } else if (normalized.includes("should be different")) {
+    message = "Essa já é a sua senha atual. Escolha uma diferente.";
+  } else if (error.code === "weak_password") {
+    message = "Essa senha é fácil de adivinhar. Tente uma mais longa.";
+  } else if (
+    normalized.includes("unable to validate email") ||
+    error.code === "email_address_invalid"
+  ) {
+    message = "Esse e-mail não parece certo. Dá uma conferida.";
+  } else if (
+    normalized.includes("fetch") ||
+    normalized.includes("network") ||
+    normalized.includes("load failed")
+  ) {
+    message = "Sem conexão por aqui. Confira sua internet e tente de novo.";
   }
 
-  return message;
+  return new Error(message, { cause: error.code });
 }
 
 export type SignUpResult = {
@@ -52,7 +60,7 @@ export async function signInWithEmail(
   });
 
   if (error) {
-    throw new Error(translateAuthError(error.message));
+    throw authError(error);
   }
 
   return data;
@@ -83,15 +91,16 @@ export async function signInWithGoogle(
   });
 
   if (error) {
-    throw new Error(translateAuthError(error.message));
+    throw authError(error);
   }
 }
 
 /**
  * Cria a conta por e-mail/senha.
  *
- * Trata o caso de e-mail já cadastrado: o Supabase retorna sucesso com
- * `identities` vazio quando o e-mail já pertence a uma conta existente.
+ * E-mail já cadastrado segue o mesmo caminho de um novo (o Supabase responde
+ * ora com sucesso, ora com user_already_exists): dizer que a conta existe
+ * permitiria descobrir quem usa o Colalá. A tela de verificação orienta os dois.
  */
 export async function signUpWithEmail(
   client: SupabaseBrowserClient,
@@ -107,16 +116,9 @@ export async function signUpWithEmail(
     },
   });
 
+  if (error?.code === "user_already_exists") return { sessionNeeded: true };
   if (error) {
-    throw new Error(translateAuthError(error.message));
-  }
-
-  const hasIdentities = (data.user?.identities?.length ?? 0) > 0;
-
-  if (data.user && !hasIdentities) {
-    throw new Error(
-      "Este e-mail já está cadastrado. Faça login ou recupere sua senha.",
-    );
+    throw authError(error);
   }
 
   return {
@@ -128,14 +130,16 @@ export async function signUpWithEmail(
 export async function resendEmailConfirmation(
   client: SupabaseBrowserClient,
   email: string,
+  redirectTo: string,
 ) {
   const { error } = await client.auth.resend({
     type: "signup",
     email,
+    options: { emailRedirectTo: redirectTo },
   });
 
   if (error) {
-    throw new Error(translateAuthError(error.message));
+    throw authError(error);
   }
 }
 
@@ -150,7 +154,7 @@ export async function resetPasswordForEmail(
   });
 
   if (error) {
-    throw new Error(translateAuthError(error.message));
+    throw authError(error);
   }
 }
 
@@ -162,7 +166,7 @@ export async function updateUserPassword(
   const { error } = await client.auth.updateUser({ password: newPassword });
 
   if (error) {
-    throw new Error(translateAuthError(error.message));
+    throw authError(error);
   }
 }
 
@@ -177,13 +181,13 @@ export async function deleteAccount(client: SupabaseBrowserClient) {
   const { error } = await client.rpc("delete_account");
 
   if (error) {
-    throw new Error(translateAuthError(error.message));
+    throw authError(error);
   }
 }
 
 export async function signOut(client: SupabaseBrowserClient) {
   const { error } = await client.auth.signOut();
   if (error) {
-    throw new Error(translateAuthError(error.message));
+    throw authError(error);
   }
 }
