@@ -301,14 +301,11 @@ export default function ProfileEditPage() {
 
   const deleteAccountMutation = useMutation({
     mutationFn: async () => {
-      if (!client) throw new Error("Supabase não configurado");
-      await deleteAccount(client);
+      if (!client || !user) throw new Error("Supabase não configurado");
+      await deleteAccount(client, user.id);
     },
     onSuccess: () => {
-      if (user?.id) {
-        queryClient.removeQueries({ queryKey: ["profile", user.id] });
-        queryClient.clear();
-      }
+      queryClient.clear();
       toast.show("Conta excluída com sucesso", "success");
       router.replace("/");
     },

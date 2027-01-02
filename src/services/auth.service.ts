@@ -171,18 +171,38 @@ export async function updateUserPassword(
 }
 
 /**
- * Exclui a conta do usuário autenticado e todos os dados associados.
- * Depende da função RPC `public.delete_account` (ver
- * supabase/migrations/20260816_account_deletion.sql), que remove perfil,
- * favoritos, "quero ir", interesses, avaliações, imagens do Storage e o
- * registro em auth.users.
+ * Exclui a conta do usuário autenticado e encerra a sessão. As fotos saem pela
+ * Storage API (o banco recusa DELETE direto em storage.objects); o restante, na
+ * função `public.delete_account`.
  */
-export async function deleteAccount(client: SupabaseBrowserClient) {
+export async function deleteAccount(
+  client: SupabaseBrowserClient,
+  userId: string,
+) {
+  const avatars = client.storage.from("avatars");
+
+  for (;;) {
+    const { data: files, error: listError } = await avatars.list(userId);
+    if (listError) throw listError;
+    if (!files.length) break;
+
+    const { data: removed, error: removeError } = await avatars.remove(
+      files.map((file) => `${userId}/${file.name}`),
+    );
+    if (removeError) throw removeError;
+    // Sem isto, uma remoção recusada em silêncio repetiria para sempre.
+    if (!removed.length)
+      throw new Error("Não foi possível remover suas fotos.");
+  }
+
   const { error } = await client.rpc("delete_account");
 
   if (error) {
     throw authError(error);
   }
+
+  // A conta já não existe: só limpa a sessão deste aparelho.
+  await client.auth.signOut({ scope: "local" });
 }
 
 export async function signOut(client: SupabaseBrowserClient) {
