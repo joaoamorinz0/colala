@@ -17,6 +17,7 @@ const PROFILE_SELECT_COLUMNS = `
   instagram,
   show_city,
   show_instagram,
+  onboarded_at,
   created_at,
   updated_at
 `;
@@ -39,36 +40,59 @@ export async function fetchProfile(
   return data || null;
 }
 
-export async function createProfile(
+/**
+ * Perfil do usuário logado. O banco cria a linha no cadastro (trigger
+ * handle_new_user); o insert cobre contas que ficaram sem ela, com um apelido
+ * neutro que não expõe o e-mail.
+ */
+export async function ensureProfile(
   client: SupabaseBrowserClient,
   userId: string,
-  profile: Omit<Partial<Profile>, "id" | "created_at" | "updated_at">,
 ): Promise<Profile> {
-  const payload = {
-    id: userId,
-    name: profile.name ?? null,
-    username: profile.username ?? null,
-    avatar_url: profile.avatar_url ?? null,
-    cover_image: profile.cover_image ?? null,
-    bio: profile.bio ?? null,
-    city: profile.city ?? null,
-    instagram: profile.instagram ?? null,
-    show_city: profile.show_city ?? true,
-    show_instagram: profile.show_instagram ?? true,
-  };
+  const found = await fetchProfile(client, userId);
+  if (found) return found;
 
-  const { data, error } = await client
-    .from("profiles")
-    .insert([payload])
-    .select(PROFILE_SELECT_COLUMNS)
-    .single();
+  const { error } = await client.from("profiles").upsert(
+    {
+      id: userId,
+      username: `user_${userId.replaceAll("-", "").slice(0, 12)}`,
+    },
+    { onConflict: "id", ignoreDuplicates: true },
+  );
 
   if (error) {
     console.error("Erro ao criar perfil:", error.message);
     throw error;
   }
 
-  return data;
+  const created = await fetchProfile(client, userId);
+  if (!created) throw new Error("Perfil não encontrado");
+  return created;
+}
+
+export async function isUsernameAvailable(
+  client: SupabaseBrowserClient,
+  username: string,
+): Promise<boolean> {
+  const { data, error } = await client.rpc("is_username_available", {
+    p_username: username,
+  });
+
+  if (error) throw error;
+  return data === true;
+}
+
+/** Mensagem para quem está salvando o perfil; nunca expõe o erro do banco. */
+export function profileErrorMessage(error: unknown): string {
+  const { code, message = "" } = (error ?? {}) as {
+    code?: string;
+    message?: string;
+  };
+
+  if (code === "23505") return "Esse já tem dono. Vamos tentar outro?";
+  if (message.includes("username_not_allowed"))
+    return "Esse apelido não pode ser usado. Vamos tentar outro?";
+  return "Não deu para salvar agora. Confira sua conexão e tente de novo.";
 }
 
 export async function updateProfile(
@@ -152,12 +176,13 @@ export async function uploadProfileAvatar(
   }
   const compressed = await compressImage(file);
   const ext = compressed.name.split(".").pop()?.toLowerCase() || "jpg";
-  const baseName = compressed.name
-    .replace(/\.[a-zA-Z0-9]+$/, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "") || "foto";
+  const baseName =
+    compressed.name
+      .replace(/\.[a-zA-Z0-9]+$/, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "") || "foto";
   const filePath = `${userId}/${Date.now()}-${baseName}.${ext}`;
   const { error, data } = await client.storage
     .from(bucket)
@@ -174,6 +199,22 @@ export async function uploadProfileAvatar(
     .from(bucket)
     .getPublicUrl(data.path);
   return publicUrl.publicUrl;
+}
+
+/** Apaga do Storage uma foto própria que deixou de ser usada. */
+export async function deleteStoredAvatar(
+  client: SupabaseBrowserClient,
+  userId: string,
+  url: string | null,
+) {
+  // Fotos externas (ex.: Google) não estão no bucket.
+  const path = url?.split("/storage/v1/object/public/avatars/")[1];
+  if (!path?.startsWith(`${userId}/`)) return;
+
+  const { error } = await client.storage
+    .from("avatars")
+    .remove([decodeURIComponent(path)]);
+  if (error) console.error("Erro ao apagar foto antiga:", error.message);
 }
 
 export async function updateUserMetadata(

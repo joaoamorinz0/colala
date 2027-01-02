@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { onboardingPath, safeRedirectPath } from "@/lib/auth-redirect";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
   const type = searchParams.get("type");
-  const next = searchParams.get("next") ?? "/discover";
+  const next = safeRedirectPath(searchParams.get("next"));
 
   // Fluxo de recuperação de senha: garante que o usuário seja levado
   // à página de definição de nova senha (cria sessão temporária via code).
@@ -60,8 +61,24 @@ export async function GET(request: Request) {
         },
       });
 
-      const { error } = await supabase.auth.exchangeCodeForSession(code);
+      const { data, error } = await supabase.auth.exchangeCodeForSession(code);
       if (!error) {
+        // Perfil ainda não configurado: vai direto ao onboarding, sem passar
+        // pela tela de destino. Redefinir a senha vem antes de tudo.
+        if (next !== "/update-password") {
+          const { data: profile } = await supabase
+            .from("profiles")
+            .select("onboarded_at")
+            .eq("id", data.user.id)
+            .maybeSingle();
+
+          if (profile && !profile.onboarded_at) {
+            response.headers.set(
+              "location",
+              `${origin}${onboardingPath(next)}`,
+            );
+          }
+        }
         return response;
       }
     }

@@ -8,7 +8,9 @@ const withPWA = withPWAInit({
   // profile routes when the network fetch fails.
   cacheOnFrontEndNav: false,
   aggressiveFrontEndNavCaching: false,
-  reloadOnOnline: true,
+  // Recarregar ao reconectar apagava formulários em preenchimento; o React
+  // Query já rebusca os dados sozinho.
+  reloadOnOnline: false,
   extendDefaultRuntimeCaching: true,
   disable: process.env.NODE_ENV === "development",
   workboxOptions: {

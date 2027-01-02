@@ -21,9 +21,12 @@ import {
 } from "lucide-react";
 import { AuthLayout } from "@/components/layout";
 import { ProfileHeader, SocialLinksEditor } from "@/components/profile";
-import { CategoryChip } from "@/components/search/category-chip";
+import { BioField } from "@/components/profile/bio-field";
+import { InterestPicker } from "@/components/profile/interest-picker";
+import { UsernameField } from "@/components/profile/username-field";
 import { Button, Input, Switch } from "@/components/ui";
 import { SkeletonCard } from "@/components/ui/skeleton-card";
+import { TextField } from "@/components/ui/text-field";
 import { useToast } from "@/components/ui/toast";
 import {
   CARD_SURFACE,
@@ -32,6 +35,7 @@ import {
   SECTION_STACK,
 } from "@/constants/design";
 import { normalizeInstagramHandle } from "@/lib/instagram";
+import { usernameProblem } from "@/lib/username";
 import { cn } from "@/lib/utils";
 import { useSupabase } from "@/providers";
 import { deleteAccount } from "@/services/auth.service";
@@ -48,9 +52,10 @@ import {
   updateProfileSocialLink,
 } from "@/services/profile-social-links.service";
 import {
-  createProfile,
-  fetchProfile,
+  deleteStoredAvatar,
+  ensureProfile,
   fetchProfileReviewStats,
+  profileErrorMessage,
   updateProfile,
   uploadProfileAvatar,
 } from "@/services/profile.service";
@@ -90,17 +95,7 @@ export default function ProfileEditPage() {
     queryKey: ["profile", user?.id],
     queryFn: async () => {
       if (!client || !user) throw new Error("Supabase não configurado");
-      const foundProfile = await fetchProfile(client, user.id);
-      if (foundProfile) return foundProfile;
-      const defaultName =
-        user.user_metadata?.full_name ?? user.email?.split("@")[0] ?? null;
-      const defaultUsername = user.email?.split("@")[0] ?? null;
-      return createProfile(client, user.id, {
-        name: defaultName,
-        username: defaultUsername,
-        avatar_url: user.user_metadata?.avatar_url ?? null,
-        bio: null,
-      });
+      return ensureProfile(client, user.id);
     },
     enabled: Boolean(client && user),
     staleTime: 1000 * 60,
@@ -225,11 +220,7 @@ export default function ProfileEditPage() {
       if (user?.id)
         queryClient.invalidateQueries({ queryKey: ["profile", user.id] });
     },
-    onError: (error) =>
-      toast.show(
-        error instanceof Error ? error.message : "Erro ao atualizar perfil",
-        "error",
-      ),
+    onError: (error) => toast.show(profileErrorMessage(error), "error"),
   });
 
   const uploadAvatarMutation = useMutation({
@@ -237,6 +228,7 @@ export default function ProfileEditPage() {
       if (!client || !user) throw new Error("Supabase não configurado");
       const avatarUrl = await uploadProfileAvatar(client, user.id, file);
       await updateProfile(client, user.id, { avatar_url: avatarUrl });
+      await deleteStoredAvatar(client, user.id, profile?.avatar_url ?? null);
       return avatarUrl;
     },
     onSuccess: () => {
@@ -250,6 +242,19 @@ export default function ProfileEditPage() {
         error instanceof Error ? error.message : "Erro ao enviar avatar",
         "error",
       ),
+  });
+
+  const removeAvatarMutation = useMutation({
+    mutationFn: async () => {
+      if (!client || !user) throw new Error("Supabase não configurado");
+      await updateProfile(client, user.id, { avatar_url: null });
+      await deleteStoredAvatar(client, user.id, profile?.avatar_url ?? null);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["profile", user?.id] });
+      toast.show("Foto removida", "success");
+    },
+    onError: (error) => toast.show(profileErrorMessage(error), "error"),
   });
 
   const uploadCoverMutation = useMutation({
@@ -334,7 +339,8 @@ export default function ProfileEditPage() {
   }, [profileQuery.data]);
 
   useEffect(() => {
-    if (!authLoading && !user) router.replace("/login");
+    if (!authLoading && !user)
+      router.replace("/login?redirectTo=/profile/edit");
   }, [authLoading, router, user]);
 
   const profile = profileQuery.data;
@@ -347,16 +353,27 @@ export default function ProfileEditPage() {
     [interestsQuery.data],
   );
 
-  const handleSaveBasic = async (event: FormEvent<HTMLFormElement>) => {
+  const handleSaveBasic = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const normalizedInstagram = normalizeInstagramHandle(instagram);
-    await updateProfileMutation.mutateAsync({
-      name: name || null,
-      username: username || null,
-      bio: bio || null,
-      instagram: normalizedInstagram,
-    });
-    toast.show("Perfil atualizado com sucesso", "success");
+    const problem =
+      username === profile?.username ? null : usernameProblem(username);
+    if (!name.trim() || problem) {
+      toast.show(problem ?? "Opa, faltou seu nome.", "error");
+      return;
+    }
+
+    // O erro já aparece no onError da mutation.
+    updateProfileMutation.mutate(
+      {
+        name: name.trim(),
+        username,
+        bio: bio.trim() || null,
+        instagram: normalizeInstagramHandle(instagram),
+      },
+      {
+        onSuccess: () => toast.show("Perfil atualizado com sucesso", "success"),
+      },
+    );
   };
 
   const handleSaveLocation = async (event: FormEvent<HTMLFormElement>) => {
@@ -573,7 +590,7 @@ export default function ProfileEditPage() {
               <input
                 ref={avatarInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 onChange={handleAvatarChange}
                 className="hidden"
               />
@@ -614,30 +631,33 @@ export default function ProfileEditPage() {
                   ? "Enviando foto..."
                   : "Toque no avatar para trocar a foto"}
               </p>
+              {profile.avatar_url && !uploadAvatarMutation.isPending ? (
+                <button
+                  type="button"
+                  onClick={() => removeAvatarMutation.mutate()}
+                  disabled={removeAvatarMutation.isPending}
+                  className="min-h-11 px-3 text-sm font-semibold underline underline-offset-4 disabled:opacity-50"
+                >
+                  Remover foto
+                </button>
+              ) : null}
             </div>
             <div className="gap-stack-md grid md:grid-cols-2">
-              <label className="space-y-stack-xs block">
-                <span className="text-foreground text-sm font-semibold">
-                  Nome Completo
-                </span>
-                <Input
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder="Seu nome"
-                  required
-                />
-              </label>
-              <label className="space-y-stack-xs block">
-                <span className="text-foreground text-sm font-semibold">
-                  Usuário
-                </span>
-                <Input
-                  value={username}
-                  onChange={(event) => setUsername(event.target.value)}
-                  placeholder="username"
-                  required
-                />
-              </label>
+              <TextField
+                label="Nome de exibição"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="Seu nome por aqui"
+                autoComplete="name"
+                maxLength={50}
+                required
+              />
+              <UsernameField
+                label="Apelido"
+                value={username}
+                onChange={setUsername}
+                current={profile.username}
+              />
             </div>
             <label className="space-y-stack-xs block">
               <span className="text-foreground text-sm font-semibold">
@@ -661,16 +681,12 @@ export default function ProfileEditPage() {
                 />
               </div>
             </label>
-            <label className="space-y-stack-xs block">
-              <span className="text-foreground text-sm font-semibold">Bio</span>
-              <textarea
-                className="border-input bg-background text-foreground placeholder:text-muted-foreground focus-visible:ring-ring rounded-control w-full border px-3 py-2 text-sm shadow-sm transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-                placeholder="Conte algo sobre você"
-                value={bio}
-                onChange={(event) => setBio(event.target.value)}
-                rows={3}
-              />
-            </label>
+            <BioField
+              label="Sobre você"
+              value={bio}
+              onChange={setBio}
+              current={profile.bio}
+            />
             <div className="gap-stack-md flex md:justify-end">
               <Button
                 type="submit"
@@ -796,37 +812,21 @@ export default function ProfileEditPage() {
               Escolha as categorias que combinam com você
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {categories.length === 0
-              ? Array.from({ length: 6 }, (_, index) => (
-                  <span
-                    key={`interest-skeleton-${index}`}
-                    className="bg-muted inline-flex h-10 w-24 animate-pulse rounded-full"
-                  />
-                ))
-              : categories.map((category) => {
-                  const categoryId = String(category.id);
-                  const isSelected = selectedInterestIds.has(categoryId);
-                  return (
-                    <CategoryChip
-                      key={categoryId}
-                      active={isSelected}
-                      disabled={toggleInterestMutation.isPending}
-                      icon={
-                        category.icon ? <span>{category.icon}</span> : undefined
-                      }
-                      onClick={() =>
-                        toggleInterestMutation.mutate({
-                          categoryId,
-                          select: !isSelected,
-                        })
-                      }
-                    >
-                      {category.name}
-                    </CategoryChip>
-                  );
-                })}
-          </div>
+          {categories.length === 0 ? (
+            <SkeletonCard lines={2} />
+          ) : (
+            <InterestPicker
+              categories={categories}
+              selected={selectedInterestIds}
+              disabled={toggleInterestMutation.isPending}
+              onToggle={(categoryId) =>
+                toggleInterestMutation.mutate({
+                  categoryId,
+                  select: !selectedInterestIds.has(categoryId),
+                })
+              }
+            />
+          )}
         </section>
 
         <section className={cn(CARD_SURFACE, "space-y-stack-lg p-card")}>

@@ -29,7 +29,7 @@ export {
 } from "@/services/profile-interests.service";
 export { fetchPlaces } from "@/services/places.service";
 export {
-  createProfile,
+  ensureProfile,
   fetchProfile,
   fetchProfileReviewStats,
   fetchProfileStats,

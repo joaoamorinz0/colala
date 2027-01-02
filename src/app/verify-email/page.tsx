@@ -1,140 +1,112 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { AtSign, CheckCircle, MailWarning, RefreshCw } from "lucide-react";
-import { PublicLayout } from "@/components/layout";
-import { Button, Input } from "@/components/ui";
+import { useSearchParams } from "next/navigation";
+import {
+  ActionButton,
+  FormAlert,
+  TEXT_LINK,
+} from "@/components/auth/auth-controls";
+import { WelcomeShell } from "@/components/auth/welcome-shell";
+import { TextField } from "@/components/ui/text-field";
 import { useToast } from "@/components/ui/toast";
-import { CONTROL_HEIGHT, LIST_STACK } from "@/constants/design";
-import { cn } from "@/lib/utils";
+import { useRedirectAfterAuth } from "@/hooks/use-redirect-after-auth";
+import { safeRedirectPath } from "@/lib/auth-redirect";
 import { useSupabase } from "@/providers";
 import { resendEmailConfirmation } from "@/services/auth.service";
 
 function VerifyEmailContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const toast = useToast();
-  const { client, user } = useSupabase();
-
+  const { client } = useSupabase();
   const initialEmail = searchParams.get("email") ?? "";
+  const redirectTo = safeRedirectPath(searchParams.get("redirectTo"));
   const [email, setEmail] = useState(initialEmail);
-  const [sent, setSent] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (user) {
-      router.replace("/discover");
-    }
-  }, [user, router]);
+  useRedirectAfterAuth(redirectTo);
 
-  const handleResend = async (event: React.FormEvent<HTMLFormElement>) => {
+  const handleResend = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setLoading(true);
+    if (!client || pending) return;
+    setError(null);
+    setPending(true);
 
     try {
-      if (!client) throw new Error("Supabase não configurado");
-      await resendEmailConfirmation(client, email.trim());
-      setSent(true);
-      toast.show("E-mail de confirmação enviado novamente", "success");
+      await resendEmailConfirmation(
+        client,
+        email.trim(),
+        `${window.location.origin}/auth/callback?next=${encodeURIComponent(redirectTo)}`,
+      );
+      toast.show("Link enviado de novo.", "success");
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Erro ao reenviar e-mail";
-      toast.show(message, "error");
+      setError((err as Error).message);
     } finally {
-      setLoading(false);
+      setPending(false);
     }
   };
 
   return (
-    <div className="flex min-h-dvh flex-col justify-center">
-      <div className="mx-auto w-full max-w-md">
-        <div className="text-center">
-          <div className="bg-primary/10 text-primary mx-auto flex size-16 items-center justify-center rounded-full">
-            <MailWarning className="size-8" />
-          </div>
-          <h1 className="text-foreground mt-stack-lg text-3xl font-extrabold tracking-tight">
-            Verifique seu e-mail
-          </h1>
-          <p className="text-muted-foreground mt-stack-sm leading-relaxed">
-            Enviamos um link de confirmação para{" "}
-            <span className="text-foreground font-semibold">
-              {initialEmail || "seu e-mail"}
-            </span>
-            . Clique no link para ativar sua conta e poder entrar.
-          </p>
-        </div>
+    <WelcomeShell
+      title="Falta só confirmar seu e-mail."
+      subtitle={
+        <>
+          Se{" "}
+          <span className="text-foreground font-semibold break-words">
+            {initialEmail || "seu e-mail"}
+          </span>{" "}
+          ainda não tem conta, o link de confirmação está a caminho. Olhe também
+          o spam.
+        </>
+      }
+    >
+      <form onSubmit={handleResend} className="space-y-5">
+        <TextField
+          label="Não chegou? Confira o e-mail e peça outro"
+          type="email"
+          name="email"
+          autoComplete="username"
+          inputMode="email"
+          autoCapitalize="none"
+          spellCheck={false}
+          required
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+        <FormAlert>{error}</FormAlert>
+        <ActionButton
+          type="submit"
+          variant="outline"
+          pending={pending}
+          pendingLabel="Enviando..."
+        >
+          Enviar de novo
+        </ActionButton>
+      </form>
 
-        {sent ? (
-          <div className="border-border bg-card rounded-card-lg mt-stack-lg p-card border text-sm shadow-sm">
-            <p className="flex items-start gap-2">
-              <CheckCircle className="text-secondary mt-0.5 size-4 shrink-0" />
-              Novo link enviado. Confira sua caixa de entrada (e a pasta de
-              spam).
-            </p>
-          </div>
-        ) : null}
-
-        <form className={cn(LIST_STACK, "mt-stack-lg")} onSubmit={handleResend}>
-          <label className="space-y-stack-xs block">
-            <span className="text-foreground text-sm font-semibold">
-              E-mail
-            </span>
-            <div className="relative">
-              <AtSign className="text-muted-foreground pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2" />
-              <Input
-                className={cn(
-                  CONTROL_HEIGHT,
-                  "bg-card rounded-control px-card pl-11 text-base",
-                )}
-                type="email"
-                required
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="seu@email.com"
-              />
-            </div>
-          </label>
-
-          <Button
-            type="submit"
-            className={cn(
-              CONTROL_HEIGHT,
-              "rounded-control w-full text-base font-bold",
-            )}
-            disabled={loading}
-          >
-            <RefreshCw className={cn("size-4", loading && "animate-spin")} />
-            {loading ? "Enviando..." : "Reenviar e-mail de confirmação"}
-          </Button>
-        </form>
-
-        <div className="mt-stack-lg space-y-3 text-center text-sm">
-          <p className="text-muted-foreground">
-            Já confirmou?{" "}
-            <Link className="text-primary font-bold" href="/login">
-              Fazer login
-            </Link>
-          </p>
-          <p className="text-muted-foreground">
-            Não recebeu o e-mail?{" "}
-            <Link className="text-primary font-semibold" href="/login">
-              Tentar entrar mesmo assim
-            </Link>
-          </p>
-        </div>
-      </div>
-    </div>
+      <p className="mt-7 leading-relaxed">
+        Já confirmou ou já tinha conta?{" "}
+        <Link
+          href={`/login?redirectTo=${encodeURIComponent(redirectTo)}`}
+          className={TEXT_LINK}
+        >
+          Entre por aqui
+        </Link>{" "}
+        ou{" "}
+        <Link href="/forgot-password" className={TEXT_LINK}>
+          crie uma nova senha.
+        </Link>
+      </p>
+    </WelcomeShell>
   );
 }
 
 export default function VerifyEmailPage() {
   return (
-    <PublicLayout>
-      <Suspense fallback={null}>
-        <VerifyEmailContent />
-      </Suspense>
-    </PublicLayout>
+    <Suspense fallback={null}>
+      <VerifyEmailContent />
+    </Suspense>
   );
 }

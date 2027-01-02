@@ -8,9 +8,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createSupabaseBrowserClient } from "@/lib/supabase";
-import { createProfile, fetchProfile } from "@/services/profile.service";
+import { ensureProfile } from "@/services/profile.service";
 import type { Profile } from "@/types/profile";
 import type { SupabaseClientStatus } from "@/types/supabase";
 import type { Session, User } from "@supabase/supabase-js";
@@ -40,8 +40,18 @@ export function SupabaseProvider({ children }: SupabaseProviderProps) {
   const queryClient = useQueryClient();
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isSessionLoading, setIsSessionLoading] = useState(true);
+
+  // Mesma chave usada pelas telas de perfil: salvar lá atualiza aqui também.
+  const userId = user?.id;
+  const profileQuery = useQuery({
+    queryKey: ["profile", userId],
+    queryFn: () => ensureProfile(client!, userId!),
+    enabled: Boolean(client && userId),
+    staleTime: 1000 * 60,
+  });
+  const profile = profileQuery.data ?? null;
+  const isLoading = isSessionLoading || profileQuery.isLoading;
 
   useEffect(() => {
     if (!client) return;
@@ -49,31 +59,6 @@ export function SupabaseProvider({ children }: SupabaseProviderProps) {
     const supabase = client;
 
     let isMounted = true;
-    let profileLoadToken = 0;
-
-    async function loadProfile(nextUser: User) {
-      const token = ++profileLoadToken;
-
-      let loadedProfile = await fetchProfile(supabase, nextUser.id);
-
-      if (!loadedProfile) {
-        loadedProfile = await createProfile(supabase, nextUser.id, {
-          name:
-            nextUser.user_metadata?.full_name ??
-            nextUser.user_metadata?.name ??
-            nextUser.email?.split("@")[0] ??
-            null,
-          username: nextUser.email?.split("@")[0] ?? null,
-          avatar_url: nextUser.user_metadata?.avatar_url ?? null,
-          bio: null,
-        });
-      }
-
-      if (isMounted && token === profileLoadToken) {
-        setProfile(loadedProfile);
-        queryClient.setQueryData(["profile", nextUser.id], loadedProfile);
-      }
-    }
 
     function loadSession(nextSession: Session | null) {
       if (!isMounted) return;
@@ -82,32 +67,17 @@ export function SupabaseProvider({ children }: SupabaseProviderProps) {
       setUser(nextUser);
 
       if (!nextUser) {
-        setProfile(null);
         queryClient.clear();
       }
     }
 
-    supabase.auth.getSession().then(async ({ data }) => {
-      const nextSession = data.session ?? null;
-      loadSession(nextSession);
-
-      if (nextSession?.user) {
-        await loadProfile(nextSession.user);
-      }
-
-      if (isMounted) {
-        setIsLoading(false);
-      }
+    supabase.auth.getSession().then(({ data }) => {
+      loadSession(data.session ?? null);
+      if (isMounted) setIsSessionLoading(false);
     });
 
     const { data: authListener } = supabase.auth.onAuthStateChange(
-      async (_event, nextSession) => {
-        loadSession(nextSession);
-
-        if (nextSession?.user) {
-          await loadProfile(nextSession.user);
-        }
-      },
+      (_event, nextSession) => loadSession(nextSession),
     );
 
     return () => {

@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { OnboardingGate } from "@/components/onboarding/onboarding-gate";
 import { QueryProvider } from "@/providers/query-provider";
 import { SupabaseProvider } from "@/providers/supabase-provider";
 import { ThemeProvider } from "@/providers/theme-provider";
@@ -15,6 +16,7 @@ export function AppProviders({ children }: AppProvidersProps) {
     <ThemeProvider>
       <QueryProvider>
         <SupabaseProvider>
+          <OnboardingGate />
           <ToastProvider>{children}</ToastProvider>
         </SupabaseProvider>
       </QueryProvider>

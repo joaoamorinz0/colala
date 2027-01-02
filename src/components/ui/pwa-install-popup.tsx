@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { Share2, DownloadCloud } from "lucide-react";
+import { isAuthFlowPath } from "@/lib/auth-redirect";
 
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -131,7 +132,7 @@ export default function PwaInstallPopup() {
     }
   }
 
-  if (!show) return null;
+  if (!show || isAuthFlowPath(pathname)) return null;
 
   return (
     <div

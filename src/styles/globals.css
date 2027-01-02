@@ -210,7 +210,39 @@ select {
   animation: page-enter 200ms ease-out both;
 }
 
+/* ── Bússola do login e do onboarding ── */
+.compass-needle {
+  transform: rotate(var(--compass-angle));
+  transform-box: view-box;
+  transform-origin: 50px 50px;
+  transition: transform 700ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+@keyframes compass-seek {
+  0% {
+    transform: rotate(calc(var(--compass-angle) - 210deg));
+  }
+  55% {
+    transform: rotate(calc(var(--compass-angle) + 24deg));
+  }
+  78% {
+    transform: rotate(calc(var(--compass-angle) - 9deg));
+  }
+  100% {
+    transform: rotate(var(--compass-angle));
+  }
+}
+
+.compass-seek {
+  animation: compass-seek 1500ms cubic-bezier(0.45, 0, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .compass-needle {
+    transition: none;
+  }
+
+  .compass-seek,
   .animate-fade-in,
   .animate-fade-up,
   .animate-pop,
