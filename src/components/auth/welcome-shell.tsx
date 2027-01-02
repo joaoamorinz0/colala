@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { Gabarito } from "next/font/google";
-import Image from "next/image";
 import { CompassMark } from "@/components/auth/compass-mark";
+import { WelcomeBanner } from "@/components/auth/welcome-banner";
 import { cn } from "@/lib/utils";
 
 const display = Gabarito({ subsets: ["latin"], weight: "700" });
@@ -44,36 +44,11 @@ export function WelcomeShell({
 
   return (
     <div className="text-foreground bg-background min-h-dvh lg:grid lg:grid-cols-[5fr_6fr]">
-      <div
-        className={cn(
-          "bg-primary relative overflow-hidden lg:sticky lg:top-0 lg:h-dvh",
-          step
-            ? "hidden lg:block"
-            : "h-[calc(clamp(6.5rem,17dvh,10rem)+env(safe-area-inset-top))]",
-        )}
-      >
-        <CompassMark
-          angle={angle}
-          seek={!step}
-          className="text-background absolute -top-[22%] -right-6 h-[165%] lg:top-[14%] lg:-right-[22%] lg:h-auto lg:w-[105%]"
-        />
-        <p
-          className={cn(
-            display.className,
-            "absolute bottom-5 left-5 flex items-center gap-3 text-3xl tracking-tight lg:top-9 lg:bottom-auto lg:left-10",
-          )}
-        >
-          <Image
-            src="/icons/icon-512.png"
-            alt=""
-            width={48}
-            height={48}
-            priority
-            className="size-12 rounded-xl"
-          />
-          Colalá
-        </p>
-      </div>
+      <WelcomeBanner
+        angle={angle}
+        desktopOnly={Boolean(step)}
+        wordmarkClassName={display.className}
+      />
 
       <main className="mx-auto flex w-full max-w-[29rem] flex-col px-5 pt-7 pb-[calc(2rem+env(safe-area-inset-bottom))] lg:min-h-dvh lg:justify-center lg:py-12">
         {step ? (
